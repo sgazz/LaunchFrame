@@ -6,8 +6,13 @@ import QuartzCore
 final class ExportService {
     @MainActor
     func exportPNG(page: ScreenshotPage, image: NSImage?, to url: URL) throws {
-        let canvasSize = page.devicePreset.size
-        let exportView = ExportCanvasView(page: page, image: image)
+        let canvasSize = try validateCanvasSize(page.devicePreset.size)
+        if page.contentMode == .screenshot && image == nil {
+            throw ExportError.missingScreenshotData
+        }
+        try ensureOutputURLWritable(url)
+
+        let exportView = ExportCompositionView(page: page, image: image)
             .frame(width: canvasSize.width, height: canvasSize.height)
 
         let renderer = ImageRenderer(content: exportView)
@@ -21,7 +26,30 @@ final class ExportService {
             throw ExportError.renderFailed
         }
 
-        try pngData.write(to: url, options: .atomic)
+        do {
+            try pngData.write(to: url, options: .atomic)
+        } catch {
+            throw ExportError.fileWriteFailed
+        }
+    }
+
+    func validateCanvasSize(_ size: CGSize) throws -> CGSize {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else {
+            throw ExportError.invalidDeviceDimensions
+        }
+        return size
+    }
+
+    private func ensureOutputURLWritable(_ url: URL) throws {
+        guard url.isFileURL else { throw ExportError.outputNotWritable }
+        let parent = url.deletingLastPathComponent()
+        do {
+            try FileAccessHelper.withSecurityScopedAccess(parent) {
+                try FileAccessHelper.verifyWritableDirectoryByTempFile(parent)
+            }
+        } catch {
+            throw ExportError.outputNotWritable
+        }
     }
 
     func exportAppPreviewVideo(
@@ -98,25 +126,7 @@ final class ExportService {
         exportSession.videoComposition = videoComposition
         exportSession.shouldOptimizeForNetworkUse = true
 
-        if #available(macOS 15.0, *) {
-            try await exportSession.export(to: outputURL, as: .mov)
-        } else {
-            // TODO: Remove fallback after dropping pre-macOS 15 support.
-            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-                exportSession.exportAsynchronously {
-                    switch exportSession.status {
-                    case .completed:
-                        continuation.resume()
-                    case .failed:
-                        continuation.resume(throwing: exportSession.error ?? ExportError.renderFailed)
-                    case .cancelled:
-                        continuation.resume(throwing: ExportError.exportCancelled)
-                    default:
-                        continuation.resume(throwing: ExportError.renderFailed)
-                    }
-                }
-            }
-        }
+        try await exportSession.export(to: outputURL, as: .mov)
     }
 
     private func makeVideoLayoutRect(renderSize: CGSize, page: ScreenshotPage) -> CGRect {
@@ -206,7 +216,7 @@ final class ExportService {
         renderSize: CGSize,
         targetVideoRect: CGRect,
         resolvedFrameStyle: DeviceFrameStyle
-    ) async throws -> AVMutableVideoComposition {
+    ) async throws -> AVVideoComposition {
         let sourceNaturalSize = try await sourceVideoTrack.load(.naturalSize)
         let preferredTransform = try await sourceVideoTrack.load(.preferredTransform)
         let transformedRect = CGRect(origin: .zero, size: sourceNaturalSize).applying(preferredTransform)
@@ -225,17 +235,18 @@ final class ExportService {
             )
         )
 
-        let instruction = AVMutableVideoCompositionInstruction()
-        instruction.timeRange = CMTimeRange(start: .zero, duration: compositionVideoTrack.timeRange.duration)
+        var layerInstructionConfig = AVVideoCompositionLayerInstruction.Configuration(trackID: compositionVideoTrack.trackID)
+        layerInstructionConfig.setTransform(transform, at: .zero)
+        let layerInstruction = AVVideoCompositionLayerInstruction(configuration: layerInstructionConfig)
 
-        let layerInstruction = AVMutableVideoCompositionLayerInstruction(assetTrack: compositionVideoTrack)
-        layerInstruction.setTransform(transform, at: .zero)
-        instruction.layerInstructions = [layerInstruction]
-
-        let composition = AVMutableVideoComposition()
-        composition.instructions = [instruction]
-        composition.renderSize = renderSize
-        composition.frameDuration = CMTime(value: 1, timescale: 30)
+        let instructionConfig = AVVideoCompositionInstruction.Configuration(
+            backgroundColor: nil,
+            enablePostProcessing: true,
+            layerInstructions: [layerInstruction],
+            requiredSourceSampleDataTrackIDs: [],
+            timeRange: CMTimeRange(start: .zero, duration: compositionVideoTrack.timeRange.duration)
+        )
+        let instruction = AVVideoCompositionInstruction(configuration: instructionConfig)
 
         let parentLayer = CALayer()
         parentLayer.frame = CGRect(origin: .zero, size: renderSize)
@@ -255,11 +266,26 @@ final class ExportService {
         )
         parentLayer.addSublayer(overlayLayer)
 
-        composition.animationTool = AVVideoCompositionCoreAnimationTool(
+        let animationTool = AVVideoCompositionCoreAnimationTool(
             postProcessingAsVideoLayer: videoLayer,
             in: parentLayer
         )
-        return composition
+        let videoConfig = AVVideoComposition.Configuration(
+            animationTool: animationTool,
+            colorPrimaries: nil,
+            colorTransferFunction: nil,
+            colorYCbCrMatrix: nil,
+            customVideoCompositorClass: nil,
+            frameDuration: CMTime(value: 1, timescale: 30),
+            instructions: [instruction],
+            outputBufferDescription: [],
+            renderScale: 1.0,
+            renderSize: renderSize,
+            sourceSampleDataTrackIDs: [],
+            sourceTrackIDForFrameTiming: compositionVideoTrack.trackID,
+            spatialVideoConfigurations: []
+        )
+        return AVVideoComposition(configuration: videoConfig)
     }
 
     private func makeBackgroundLayer(page: ScreenshotPage, frame: CGRect) -> CALayer {
@@ -382,12 +408,16 @@ final class ExportService {
     }
 }
 
-enum ExportError: Error, LocalizedError {
+enum ExportError: Error, LocalizedError, Equatable {
     case renderFailed
     case videoTrackMissing
     case invalidTrimRange
     case invalidVideoDuration
     case exportCancelled
+    case invalidDeviceDimensions
+    case missingScreenshotData
+    case outputNotWritable
+    case fileWriteFailed
 
     var errorDescription: String? {
         switch self {
@@ -401,11 +431,19 @@ enum ExportError: Error, LocalizedError {
             return "Video trajanje nije validno."
         case .exportCancelled:
             return "Video export je otkazan."
+        case .invalidDeviceDimensions:
+            return "Export failed: invalid device dimensions"
+        case .missingScreenshotData:
+            return "Export failed: missing screenshot image"
+        case .outputNotWritable:
+            return "Export failed: output path is not writable"
+        case .fileWriteFailed:
+            return "Export failed: could not write file"
         }
     }
 }
 
-private struct ExportCanvasView: View {
+private struct ExportCompositionView: View {
     let page: ScreenshotPage
     let image: NSImage?
 

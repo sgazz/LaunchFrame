@@ -49,9 +49,9 @@ struct LaunchFrameApp: App {
             }
 
             CommandMenu("Pages") {
-                Button("Next Page") { viewModel.selectNextPage() }
+                Button("Next Page") { viewModel.selectNextPageFromShortcut() }
                     .keyboardShortcut("]", modifiers: .command)
-                Button("Previous Page") { viewModel.selectPreviousPage() }
+                Button("Previous Page") { viewModel.selectPreviousPageFromShortcut() }
                     .keyboardShortcut("[", modifiers: .command)
                 Divider()
                 Button("Duplicate Page") { viewModel.duplicateSelectedPageFromShortcut() }
@@ -63,9 +63,9 @@ struct LaunchFrameApp: App {
             }
 
             CommandMenu("Sets") {
-                Button("Next Set") { viewModel.selectNextSet() }
+                Button("Next Set") { viewModel.selectNextSetFromShortcut() }
                     .keyboardShortcut("]", modifiers: [.command, .shift])
-                Button("Previous Set") { viewModel.selectPreviousSet() }
+                Button("Previous Set") { viewModel.selectPreviousSetFromShortcut() }
                     .keyboardShortcut("[", modifiers: [.command, .shift])
                 Divider()
                 Button("Duplicate Set") { viewModel.duplicateSelectedSetFromShortcut() }

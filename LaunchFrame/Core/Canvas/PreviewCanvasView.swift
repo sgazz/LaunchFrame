@@ -28,6 +28,7 @@ private enum PreviewSizeMode: String, CaseIterable, Identifiable {
 
 struct PreviewCanvasView: View {
     @ObservedObject var viewModel: LaunchFrameViewModel
+    @Binding var showInspector: Bool
     @State private var isDropTargeted = false
     @State private var previewSizeMode: PreviewSizeMode = .medium
 
@@ -46,7 +47,11 @@ struct PreviewCanvasView: View {
 
                 ZStack {
                     RoundedRectangle(cornerRadius: 14)
-                        .fill(Color.black.opacity(0.06))
+                        .fill(AppTheme.canvasWorkspaceBackground)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 14)
+                                .stroke(AppTheme.panelBorder, lineWidth: 1)
+                        )
                         .padding(10)
 
                     ScrollView([.horizontal, .vertical]) {
@@ -55,7 +60,7 @@ struct PreviewCanvasView: View {
                             .clipShape(RoundedRectangle(cornerRadius: UIConstants.canvasCornerRadius))
                             .overlay(
                                 RoundedRectangle(cornerRadius: UIConstants.canvasCornerRadius)
-                                    .stroke(.white.opacity(0.35), lineWidth: 1)
+                                    .stroke(AppTheme.panelBorder, lineWidth: 1)
                             )
                             .shadow(color: .black.opacity(0.18), radius: UIConstants.canvasShadowRadius + 2, y: 6)
                             .frame(
@@ -82,6 +87,7 @@ struct PreviewCanvasView: View {
                 }
             }
         }
+        .background(AppTheme.appBackground)
     }
 
     private var previewToolbar: some View {
@@ -97,30 +103,51 @@ struct PreviewCanvasView: View {
 
             Divider().frame(height: 20)
 
-            Button("Fit Width") { viewModel.fitImageToWidth() }
-                .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
-            Button("Fit Height") { viewModel.fitImageToHeight() }
-                .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
-            Button("Center") { viewModel.centerImage() }
-                .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
-            Button("Reset Image") { viewModel.resetImageTransform() }
-                .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
+            Menu("Quick Actions") {
+                Button("Apply Random Text Preset") { viewModel.applyRandomTextPresetQuickAction() }
+                    .disabled(!viewModel.hasSelectedPage || viewModel.filteredTextPresets.isEmpty)
+                Button("Apply Selected Template") { viewModel.applySelectedTemplateQuickAction() }
+                    .disabled(!viewModel.hasSelectedPage)
+                Button("Apply Selected Color Preset") { viewModel.applySelectedColorPresetQuickAction() }
+                    .disabled(!viewModel.hasSelectedPage)
+                Divider()
+                Button("Center Image") { viewModel.centerImage() }
+                    .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
+                Button("Fit Image Width") { viewModel.fitImageToWidth() }
+                    .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
+                Button("Fit Image Height") { viewModel.fitImageToHeight() }
+                    .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
+                Button("Reset Image Transform") { viewModel.resetImageTransform() }
+                    .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
+            }
+            .menuStyle(.borderlessButton)
+            .help("Run fast workflow actions")
 
             Spacer()
+
+            Button(showInspector ? "Hide Inspector" : "Show Inspector") {
+                showInspector.toggle()
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(AppTheme.accentSoft)
+            .help("Toggle the right-side inspector panel")
 
             VStack(alignment: .trailing, spacing: 2) {
                 Text("\(viewModel.selectedSetName) · \(viewModel.selectedPageName)")
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.primaryText)
                 Text(viewModel.selectedPreset.resolutionLabel)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.secondaryText)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(.regularMaterial)
+        .background(AppTheme.panelBackground)
         .overlay(alignment: .bottom) {
-            Divider()
+            Rectangle()
+                .fill(AppTheme.panelBorder)
+                .frame(height: 1)
         }
     }
 

@@ -8,6 +8,31 @@ import AVFoundation
 @MainActor
 final class LaunchFrameViewModel: ObservableObject {
     private static let recentProjectsDefaultsKey = "LaunchFrameRecentProjects"
+    private static let appearancePreferenceDefaultsKey = "LaunchFrameAppearancePreference"
+
+    enum AppearancePreference: String, CaseIterable, Identifiable {
+        case auto
+        case dark
+        case light
+
+        var id: String { rawValue }
+
+        var displayName: String {
+            switch self {
+            case .auto: return "Auto"
+            case .dark: return "Dark"
+            case .light: return "Light"
+            }
+        }
+
+        var preferredColorScheme: ColorScheme? {
+            switch self {
+            case .auto: return nil
+            case .dark: return .dark
+            case .light: return .light
+            }
+        }
+    }
 
     @Published var sets: [ScreenshotSet] = [ScreenshotSet.makeDefault(index: 1)]
     @Published var selectedSetID: UUID?
@@ -32,7 +57,13 @@ final class LaunchFrameViewModel: ObservableObject {
     @Published var validationIssuesForProject: [ScreenshotValidationIssue] = []
     @Published var activeVideoPlayer: AVPlayer?
     @Published var isActiveVideoPlaying: Bool = false
+    @Published private(set) var selectedVideoDurationSeconds: Double = 0
     @Published var latestExportReport: ExportReport?
+    @Published var appearancePreference: AppearancePreference = .auto {
+        didSet {
+            UserDefaults.standard.set(appearancePreference.rawValue, forKey: Self.appearancePreferenceDefaultsKey)
+        }
+    }
 
     let imageImportService: ImageImportService
     let exportService: ExportService
@@ -58,6 +89,7 @@ final class LaunchFrameViewModel: ObservableObject {
         self.projectStorageService = projectStorageService
         self.exportNamingService = exportNamingService ?? ExportNamingService()
         self.validationService = validationService ?? ValidationService(exportNamingService: self.exportNamingService)
+        self.appearancePreference = Self.loadAppearancePreference()
         self.recentProjectURLs = Self.loadRecentProjectURLs()
         self.selectedSetID = sets.first?.id
         ensureSelectedPageExists()
@@ -211,7 +243,6 @@ final class LaunchFrameViewModel: ObservableObject {
             }
             if page.frameEnabled {
                 let fallback = DeviceFrameStyle.bestGenericStyle(for: page.devicePreset)
-                print("[LaunchFrame][DeviceFrame] Missing official asset for preset \(page.devicePreset.rawValue). Falling back to \(fallback.id).")
                 return fallback
             }
             return .none
@@ -258,9 +289,7 @@ final class LaunchFrameViewModel: ObservableObject {
     }
 
     var effectiveVideoDuration: Double {
-        guard let url = selectedVideoURL else { return 0 }
-        let asset = AVAsset(url: url)
-        let total = asset.duration.seconds
+        let total = selectedVideoDurationSeconds
         guard total.isFinite, total > 0 else { return 0 }
         let start = max(selectedPage?.videoTrimStartSeconds ?? 0, 0)
         let end = min(selectedPage?.videoTrimEndSeconds ?? total, total)
@@ -268,11 +297,7 @@ final class LaunchFrameViewModel: ObservableObject {
     }
 
     var totalVideoDuration: Double {
-        guard let url = selectedVideoURL else { return 0 }
-        let asset = AVAsset(url: url)
-        let total = asset.duration.seconds
-        guard total.isFinite, total > 0 else { return 0 }
-        return total
+        selectedVideoDurationSeconds
     }
 
     var effectiveVideoDurationLabel: String {
@@ -578,15 +603,38 @@ final class LaunchFrameViewModel: ObservableObject {
     }
 
     func duplicateSelectedSetFromShortcut() {
+        guard !isEditingTextField else { return }
         duplicateSelectedSet()
     }
 
     func duplicateSelectedPageFromShortcut() {
+        guard !isEditingTextField else { return }
         duplicateSelectedPage()
     }
 
     func addPageFromShortcut() {
+        guard !isEditingTextField else { return }
         addPage()
+    }
+
+    func selectNextPageFromShortcut() {
+        guard !isEditingTextField else { return }
+        selectNextPage()
+    }
+
+    func selectPreviousPageFromShortcut() {
+        guard !isEditingTextField else { return }
+        selectPreviousPage()
+    }
+
+    func selectNextSetFromShortcut() {
+        guard !isEditingTextField else { return }
+        selectNextSet()
+    }
+
+    func selectPreviousSetFromShortcut() {
+        guard !isEditingTextField else { return }
+        selectPreviousSet()
     }
 
     func deleteSelectedPageWithConfirmation() {
@@ -693,15 +741,22 @@ final class LaunchFrameViewModel: ObservableObject {
             return
         }
 
-        let asset = AVAsset(url: url)
-        let total = asset.duration.seconds
-        let safeTotal = (total.isFinite && total > 0) ? total : 0
-
         updateSelectedPage { page in
             page.videoFilePath = url.path
             page.contentMode = .video
             page.videoTrimStartSeconds = 0
-            page.videoTrimEndSeconds = safeTotal > 0 ? safeTotal : nil
+            page.videoTrimEndSeconds = nil
+        }
+        Task {
+            let safeTotal = await self.loadVideoDurationSeconds(for: url)
+            await MainActor.run {
+                self.updateSelectedPage { page in
+                    if page.videoFilePath == url.path {
+                        page.videoTrimEndSeconds = safeTotal > 0 ? safeTotal : nil
+                    }
+                }
+                self.syncVideoPlayerFromSelectedPage()
+            }
         }
         syncVideoPlayerFromSelectedPage()
         statusMessage = "Učitan video: \(url.lastPathComponent)"
@@ -746,22 +801,30 @@ final class LaunchFrameViewModel: ObservableObject {
         let baseName = exportNamingService.sanitizeName(page.name)
         panel.nameFieldStringValue = "\(baseName)-preview.mov"
 
-        guard panel.runModal() == .OK, let outputURL = panel.url else { return }
+        guard panel.runModal() == .OK, let rawOutputURL = panel.url else {
+            statusMessage = "Export cancelled"
+            return
+        }
+        let outputURL = FileAccessHelper.ensureFileExtension(rawOutputURL, requiredExtension: "mov")
 
-        let start = page.videoTrimStartSeconds
-        let end = page.videoTrimEndSeconds
+        let maxDuration = selectedVideoDurationSeconds
+        let start = min(max(page.videoTrimStartSeconds, 0), maxDuration)
+        let endCandidate = page.videoTrimEndSeconds ?? maxDuration
+        let end = min(max(endCandidate, start), maxDuration)
         let muted = page.videoMuteAudio
 
         Task {
             do {
-                try await exportService.exportAppPreviewVideo(
-                    page: resolvedPage,
-                    sourceVideoURL: videoURL,
-                    to: outputURL,
-                    startTimeSeconds: start,
-                    endTimeSeconds: end,
-                    muteAudio: muted
-                )
+                try await FileAccessHelper.withSecurityScopedAccess(outputURL) {
+                    try await exportService.exportAppPreviewVideo(
+                        page: resolvedPage,
+                        sourceVideoURL: videoURL,
+                        to: outputURL,
+                        startTimeSeconds: start,
+                        endTimeSeconds: end,
+                        muteAudio: muted
+                    )
+                }
                 await MainActor.run {
                     self.latestExportReport = ExportReport(
                         exportType: .video,
@@ -830,7 +893,14 @@ final class LaunchFrameViewModel: ObservableObject {
     }
 
     func exportPNG() {
-        guard let page = selectedPage else { return }
+        guard selectedSet != nil else {
+            statusMessage = "Export failed: no selected set"
+            return
+        }
+        guard let page = selectedPage else {
+            statusMessage = "Export failed: no selected page"
+            return
+        }
         let resolvedPage = pageResolvedForActiveLanguage(page)
 
         let panel = NSSavePanel()
@@ -838,10 +908,16 @@ final class LaunchFrameViewModel: ObservableObject {
         let fileName = exportNamingService.fileName(for: resolvedPage, index: 0, profile: selectedExportProfile)
         panel.nameFieldStringValue = fileName
 
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let rawURL = panel.url else {
+            statusMessage = "Export cancelled"
+            return
+        }
+        let url = FileAccessHelper.ensureFileExtension(rawURL, requiredExtension: "png")
 
         do {
-            try exportService.exportPNG(page: resolvedPage, image: importedImage, to: url)
+            try FileAccessHelper.withSecurityScopedAccess(url) {
+                try exportService.exportPNG(page: resolvedPage, image: importedImage, to: url)
+            }
             latestExportReport = ExportReport(
                 exportType: .selectedPage,
                 outputFolderPath: url.deletingLastPathComponent().path,
@@ -859,9 +935,9 @@ final class LaunchFrameViewModel: ObservableObject {
                     )
                 ]
             )
-            statusMessage = "PNG uspešno eksportovan."
+            statusMessage = "Export completed"
         } catch {
-            statusMessage = error.localizedDescription
+            statusMessage = (error as? LocalizedError)?.errorDescription ?? "Export failed: could not write file"
         }
     }
 
@@ -871,7 +947,14 @@ final class LaunchFrameViewModel: ObservableObject {
     }
 
     func exportAllPagesUsingProfile() {
-        guard let set = selectedSet, !set.pages.isEmpty else { return }
+        guard let set = selectedSet else {
+            statusMessage = "Export failed: no selected set"
+            return
+        }
+        guard !set.pages.isEmpty else {
+            statusMessage = "Export failed: selected set has no pages"
+            return
+        }
 
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
@@ -880,72 +963,27 @@ final class LaunchFrameViewModel: ObservableObject {
         panel.allowsMultipleSelection = false
         panel.prompt = "Export Set Here"
 
-        guard panel.runModal() == .OK, let folderURL = panel.url else { return }
-
-        do {
-            let targetFolder = exportNamingService.folderURL(for: set, rootFolderURL: folderURL, profile: selectedExportProfile)
-            try FileManager.default.createDirectory(at: targetFolder, withIntermediateDirectories: true)
-            var reportFiles: [ExportedFileInfo] = []
-
-            for (index, page) in set.pages.enumerated() {
-                let image = imageForPage(page)
-                let resolvedPage = pageResolvedForActiveLanguage(page)
-                let fileName = exportNamingService.fileName(for: resolvedPage, index: index, profile: selectedExportProfile)
-                let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: targetFolder)
-                try exportService.exportPNG(page: resolvedPage, image: image, to: outputURL)
-                reportFiles.append(
-                    ExportedFileInfo(
-                        fileName: outputURL.lastPathComponent,
-                        filePath: outputURL.path,
-                        setName: set.name,
-                        pageName: resolvedPage.name,
-                        devicePresetName: resolvedPage.devicePreset.displayName,
-                        width: Int(resolvedPage.devicePreset.size.width),
-                        height: Int(resolvedPage.devicePreset.size.height),
-                        language: resolvedPage.activeLanguage.localeCode,
-                        fileType: .png
-                    )
-                )
-            }
-            latestExportReport = ExportReport(
-                exportType: .selectedSet,
-                outputFolderPath: targetFolder.path,
-                exportedFiles: reportFiles
-            )
-            statusMessage = "Exportovan je ceo set (\(set.pages.count) stranica)."
-        } catch {
-            statusMessage = "Export seta nije uspeo: \(error.localizedDescription)"
+        guard panel.runModal() == .OK, let folderURL = panel.url else {
+            statusMessage = "Export cancelled"
+            return
         }
-    }
-
-    func exportAllSets() {
-        runValidation()
-        exportAllSetsUsingProfile()
-    }
-
-    func exportAllSetsUsingProfile() {
-        guard !sets.isEmpty else { return }
-
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Export All Sets Here"
-
-        guard panel.runModal() == .OK, let rootFolderURL = panel.url else { return }
 
         do {
-            var reportFiles: [ExportedFileInfo] = []
-            for set in sets {
-                let setFolder = exportNamingService.folderURL(for: set, rootFolderURL: rootFolderURL, profile: selectedExportProfile)
-                try FileManager.default.createDirectory(at: setFolder, withIntermediateDirectories: true)
+            let (reportFiles, warnings, targetFolder) = try FileAccessHelper.withSecurityScopedAccess(folderURL) {
+                try FileAccessHelper.verifyWritableDirectoryByTempFile(folderURL)
+                let targetFolder = exportNamingService.folderURL(for: set, rootFolderURL: folderURL, profile: selectedExportProfile)
+                try FileManager.default.createDirectory(at: targetFolder, withIntermediateDirectories: true)
+                var reportFiles: [ExportedFileInfo] = []
+                var warnings: [String] = []
 
                 for (index, page) in set.pages.enumerated() {
                     let image = imageForPage(page)
+                    if page.contentMode == .screenshot && image == nil {
+                        warnings.append("Nedostaje screenshot za stranicu '\(page.name)'. Exportovan je placeholder bez slike.")
+                    }
                     let resolvedPage = pageResolvedForActiveLanguage(page)
                     let fileName = exportNamingService.fileName(for: resolvedPage, index: index, profile: selectedExportProfile)
-                    let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: setFolder)
+                    let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: targetFolder)
                     try exportService.exportPNG(page: resolvedPage, image: image, to: outputURL)
                     reportFiles.append(
                         ExportedFileInfo(
@@ -961,11 +999,83 @@ final class LaunchFrameViewModel: ObservableObject {
                         )
                     )
                 }
+                return (reportFiles, warnings, targetFolder)
+            }
+            latestExportReport = ExportReport(
+                exportType: .selectedSet,
+                outputFolderPath: targetFolder.path,
+                exportedFiles: reportFiles,
+                warnings: warnings
+            )
+            statusMessage = "Exportovan je ceo set (\(set.pages.count) stranica)."
+        } catch {
+            statusMessage = "Export seta nije uspeo: \(error.localizedDescription)"
+        }
+    }
+
+    func exportAllSets() {
+        runValidation()
+        exportAllSetsUsingProfile()
+    }
+
+    func exportAllSetsUsingProfile() {
+        guard !sets.isEmpty else {
+            statusMessage = "Export failed: no sets in project"
+            return
+        }
+
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Export All Sets Here"
+
+        guard panel.runModal() == .OK, let rootFolderURL = panel.url else {
+            statusMessage = "Export cancelled"
+            return
+        }
+
+        do {
+            let (reportFiles, warnings) = try FileAccessHelper.withSecurityScopedAccess(rootFolderURL) {
+                try FileAccessHelper.verifyWritableDirectoryByTempFile(rootFolderURL)
+                var reportFiles: [ExportedFileInfo] = []
+                var warnings: [String] = []
+                for set in sets {
+                    let setFolder = exportNamingService.folderURL(for: set, rootFolderURL: rootFolderURL, profile: selectedExportProfile)
+                    try FileManager.default.createDirectory(at: setFolder, withIntermediateDirectories: true)
+
+                    for (index, page) in set.pages.enumerated() {
+                        let image = imageForPage(page)
+                        if page.contentMode == .screenshot && image == nil {
+                            warnings.append("Nedostaje screenshot za set '\(set.name)', stranicu '\(page.name)'. Exportovan je placeholder bez slike.")
+                        }
+                        let resolvedPage = pageResolvedForActiveLanguage(page)
+                        let fileName = exportNamingService.fileName(for: resolvedPage, index: index, profile: selectedExportProfile)
+                        let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: setFolder)
+                        try exportService.exportPNG(page: resolvedPage, image: image, to: outputURL)
+                        reportFiles.append(
+                            ExportedFileInfo(
+                                fileName: outputURL.lastPathComponent,
+                                filePath: outputURL.path,
+                                setName: set.name,
+                                pageName: resolvedPage.name,
+                                devicePresetName: resolvedPage.devicePreset.displayName,
+                                width: Int(resolvedPage.devicePreset.size.width),
+                                height: Int(resolvedPage.devicePreset.size.height),
+                                language: resolvedPage.activeLanguage.localeCode,
+                                fileType: .png
+                            )
+                        )
+                    }
+                }
+                return (reportFiles, warnings)
             }
             latestExportReport = ExportReport(
                 exportType: .allSets,
                 outputFolderPath: rootFolderURL.path,
-                exportedFiles: reportFiles
+                exportedFiles: reportFiles,
+                warnings: warnings
             )
             statusMessage = "Exportovani su svi setovi (\(sets.count))."
         } catch {
@@ -1031,10 +1141,16 @@ final class LaunchFrameViewModel: ObservableObject {
         panel.allowedContentTypes = [UTType(filenameExtension: "launchframe") ?? .json]
         panel.nameFieldStringValue = "launchframe-project.launchframe"
 
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let rawURL = panel.url else {
+            statusMessage = "Save cancelled"
+            return
+        }
+        let url = FileAccessHelper.ensureFileExtension(rawURL, requiredExtension: "launchframe")
 
         do {
-            try projectStorageService.save(project: makeProject(), to: url)
+            try FileAccessHelper.withSecurityScopedAccess(url) {
+                try projectStorageService.save(project: makeProject(), to: url)
+            }
             currentProjectURL = url
             addRecentProjectURL(url)
             hasUnsavedChanges = false
@@ -1051,7 +1167,10 @@ final class LaunchFrameViewModel: ObservableObject {
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
 
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard panel.runModal() == .OK, let url = panel.url else {
+            statusMessage = "Open cancelled"
+            return
+        }
 
         openRecentProjectWithoutConfirmation(url)
     }
@@ -1071,7 +1190,9 @@ final class LaunchFrameViewModel: ObservableObject {
         do {
             suppressAutosave = true
             suppressDirtyTracking = true
-            let project = try projectStorageService.loadProject(from: url)
+            let project = try FileAccessHelper.withSecurityScopedAccess(url) {
+                try projectStorageService.loadProject(from: url)
+            }
             apply(project: project)
             currentProjectURL = url
             addRecentProjectURL(url)
@@ -1861,6 +1982,11 @@ final class LaunchFrameViewModel: ObservableObject {
         return paths.map { URL(fileURLWithPath: $0) }
     }
 
+    private static func loadAppearancePreference() -> AppearancePreference {
+        let stored = UserDefaults.standard.string(forKey: appearancePreferenceDefaultsKey)
+        return AppearancePreference(rawValue: stored ?? "") ?? .auto
+    }
+
     private func addRecentProjectURL(_ url: URL) {
         var updated = recentProjectURLs.filter { $0.path != url.path }
         updated.insert(url, at: 0)
@@ -1920,10 +2046,16 @@ final class LaunchFrameViewModel: ObservableObject {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType(filenameExtension: "launchframe") ?? .json]
         panel.nameFieldStringValue = "launchframe-project.launchframe"
-        guard panel.runModal() == .OK, let url = panel.url else { return false }
+        guard panel.runModal() == .OK, let rawURL = panel.url else {
+            statusMessage = "Save cancelled"
+            return false
+        }
+        let url = FileAccessHelper.ensureFileExtension(rawURL, requiredExtension: "launchframe")
 
         do {
-            try projectStorageService.save(project: makeProject(), to: url)
+            try FileAccessHelper.withSecurityScopedAccess(url) {
+                try projectStorageService.save(project: makeProject(), to: url)
+            }
             currentProjectURL = url
             addRecentProjectURL(url)
             hasUnsavedChanges = false
@@ -1951,7 +2083,17 @@ final class LaunchFrameViewModel: ObservableObject {
               FileManager.default.fileExists(atPath: videoURL.path) else {
             activeVideoPlayer = nil
             isActiveVideoPlaying = false
+            selectedVideoDurationSeconds = 0
             return
+        }
+
+        Task {
+            let duration = await self.loadVideoDurationSeconds(for: videoURL)
+            await MainActor.run {
+                if self.selectedVideoURL?.path == videoURL.path {
+                    self.selectedVideoDurationSeconds = duration
+                }
+            }
         }
 
         if let cached = playerCache[page.id] {
@@ -1967,6 +2109,17 @@ final class LaunchFrameViewModel: ObservableObject {
         playerCache[page.id] = player
         activeVideoPlayer = player
         isActiveVideoPlaying = false
+    }
+
+    private func loadVideoDurationSeconds(for url: URL) async -> Double {
+        let asset = AVURLAsset(url: url)
+        do {
+            let duration = try await asset.load(.duration).seconds
+            guard duration.isFinite, duration > 0 else { return 0 }
+            return duration
+        } catch {
+            return 0
+        }
     }
 
     private func formatDuration(seconds: Double) -> String {
