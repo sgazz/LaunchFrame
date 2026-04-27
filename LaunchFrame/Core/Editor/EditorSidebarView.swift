@@ -30,70 +30,44 @@ struct EditorSidebarView: View {
                     .font(.title2.bold())
                     .foregroundStyle(AppTheme.primaryText)
 
-                sectionCard(accent: AppTheme.sectionProject) {
-                    DisclosureGroup(
-                        isExpanded: $showProjectSection,
-                        content: {
-                    VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) {
+                            showProjectSection.toggle()
+                        }
+                    } label: {
                         HStack(spacing: 8) {
-                            Button("New Project") { viewModel.newProject() }
-                            Button("Open Project") { viewModel.openProject() }
+                            Image(systemName: "folder")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(AppTheme.accentBlue)
+                                .frame(width: 14)
+                            Text("Project")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(AppTheme.primaryText)
+                            Spacer()
+                            Image(systemName: showProjectSection ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(AppTheme.secondaryText)
                         }
-
-                        Menu("Open Recent") {
-                            if viewModel.recentProjectURLs.isEmpty {
-                                Text("No recent projects")
-                            } else {
-                                ForEach(viewModel.recentProjectURLs, id: \.path) { url in
-                                    Button(url.lastPathComponent) {
-                                        viewModel.openRecentProject(url)
-                                    }
-                                }
-                            }
-                        }
-
-                        HStack(spacing: 8) {
-                            Button("Save") { viewModel.saveProject() }
-                            Button("Save As") { viewModel.saveProjectAs() }
-                        }
-
-                        Group {
-                            if let currentURL = viewModel.currentProjectURL {
-                                Text("Current: \(currentURL.lastPathComponent)")
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.secondaryText)
-                            } else {
-                                Text("Current: Unsaved project")
-                                    .font(.caption)
-                                    .foregroundStyle(AppTheme.secondaryText)
-                            }
-
-                            if viewModel.hasUnsavedChanges {
-                                Text("Unsaved changes")
-                                    .font(.caption.weight(.semibold))
-                                    .foregroundStyle(AppTheme.warning)
-                            } else if let lastSaved = viewModel.lastSavedDate {
-                                Text("Saved: \(lastSaved.formatted(date: .omitted, time: .shortened))")
-                                    .font(.caption2)
-                                    .foregroundStyle(AppTheme.mutedText)
-                            }
-                        }
-
-                        Picker("Mode", selection: viewModel.contentModeBinding) {
-                            ForEach(PageContentMode.allCases) { mode in
-                                Text(mode == .screenshot ? "Screenshot" : "Video").tag(mode)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .disabled(!viewModel.hasSelectedPage)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.top, 8)
-                        },
-                        label: { mainSectionHeader("Project", systemImage: "folder", accent: AppTheme.sectionProject) }
-                    )
-                }
+                    .buttonStyle(.plain)
 
-                sectionCard(accent: AppTheme.sectionDevice) {
+                    if showProjectSection {
+                        projectSectionContent
+                    }
+                }
+                .padding(16)
+                .background(
+                    RoundedRectangle(cornerRadius: 14)
+                        .fill(AppTheme.panelBackground)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(AppTheme.panelBorder, lineWidth: 1)
+                )
+
+                sectionCard(content: {
                     DisclosureGroup(
                         isExpanded: $showDeviceSection,
                         content: {
@@ -124,9 +98,9 @@ struct EditorSidebarView: View {
                         },
                         label: { mainSectionHeader("Device", systemImage: "iphone.gen3", accent: AppTheme.sectionDevice) }
                     )
-                }
+                }, accent: AppTheme.sectionDevice)
 
-                sectionCard(accent: AppTheme.sectionWorkspace) {
+                sectionCard(content: {
                     DisclosureGroup(
                         isExpanded: $showWorkspaceSection,
                         content: {
@@ -163,13 +137,21 @@ struct EditorSidebarView: View {
                         },
                         label: { mainSectionHeader("Workspace", systemImage: "square.grid.2x2", accent: AppTheme.sectionWorkspace) }
                     )
-                }
+                }, accent: AppTheme.sectionWorkspace)
 
-                sectionCard(accent: AppTheme.sectionContent) {
+                sectionCard(content: {
                     DisclosureGroup(
                         isExpanded: $showContentSection,
                         content: {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+                        Picker("Mode", selection: viewModel.contentModeBinding) {
+                            ForEach(PageContentMode.allCases) { mode in
+                                Text(mode == .screenshot ? "Screenshot" : "Video").tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .disabled(!viewModel.hasSelectedPage)
+
                         if viewModel.contentModeBinding.wrappedValue == .screenshot {
                             Button("Import Image") {
                                 viewModel.selectImageFromDisk()
@@ -250,9 +232,9 @@ struct EditorSidebarView: View {
                         },
                         label: { mainSectionHeader("Content", systemImage: "text.alignleft", accent: AppTheme.sectionContent) }
                     )
-                }
+                }, accent: AppTheme.sectionContent)
 
-                sectionCard(accent: AppTheme.sectionDesign) {
+                sectionCard(content: {
                     DisclosureGroup(
                         isExpanded: $showDesignSection,
                         content: {
@@ -290,9 +272,9 @@ struct EditorSidebarView: View {
                         },
                         label: { mainSectionHeader("Design", systemImage: "paintpalette", accent: AppTheme.sectionDesign) }
                     )
-                }
+                }, accent: AppTheme.sectionDesign)
 
-                sectionCard(accent: AppTheme.sectionPositionSize) {
+                sectionCard(content: {
                     DisclosureGroup(
                         isExpanded: $showPositionSizeSection,
                         content: {
@@ -341,9 +323,9 @@ struct EditorSidebarView: View {
                         },
                         label: { mainSectionHeader("Position & Size", systemImage: "arrow.up.left.and.arrow.down.right", accent: AppTheme.sectionPositionSize) }
                     )
-                }
+                }, accent: AppTheme.sectionPositionSize)
 
-                sectionCard(accent: AppTheme.sectionExport) {
+                sectionCard(content: {
                     DisclosureGroup(
                         isExpanded: $showExportSection,
                         content: {
@@ -413,9 +395,9 @@ struct EditorSidebarView: View {
                         },
                         label: { mainSectionHeader("Export", systemImage: "square.and.arrow.up", accent: AppTheme.sectionExport) }
                     )
-                }
+                }, accent: AppTheme.sectionExport)
 
-                sectionCard(accent: AppTheme.sectionFinalCheck) {
+                sectionCard(content: {
                     DisclosureGroup(
                         isExpanded: $showFinalCheckSection,
                         content: {
@@ -510,7 +492,7 @@ struct EditorSidebarView: View {
                         },
                         label: { mainSectionHeader("Final Check", systemImage: "checklist", accent: AppTheme.sectionFinalCheck) }
                     )
-                }
+                }, accent: AppTheme.sectionFinalCheck)
 
                 if !viewModel.statusMessage.isEmpty {
                     Text(viewModel.statusMessage)
@@ -608,6 +590,117 @@ struct EditorSidebarView: View {
             .textCase(.uppercase)
             .tracking(0.3)
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var projectSectionContent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Project Actions")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+
+                VStack(alignment: .leading, spacing: 9) {
+                    projectActionRow(
+                        title: "New Project",
+                        systemImage: "plus.square",
+                        iconColor: AppTheme.sectionProject,
+                        action: { viewModel.newProject() }
+                    )
+                    projectActionRow(
+                        title: "Open Project...",
+                        systemImage: "folder",
+                        iconColor: AppTheme.sectionDevice,
+                        action: { viewModel.openProject() }
+                    )
+                    projectActionRow(
+                        title: "Save Project",
+                        systemImage: "square.and.arrow.down",
+                        iconColor: AppTheme.sectionExport,
+                        action: { viewModel.saveProject() }
+                    )
+                    projectActionRow(
+                        title: "Save Project As...",
+                        systemImage: "pencil",
+                        iconColor: AppTheme.sectionDesign,
+                        action: { viewModel.saveProjectAs() }
+                    )
+                }
+            }
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(AppTheme.panelBackgroundElevated)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(AppTheme.panelBorder, lineWidth: 1)
+            )
+
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Project Status")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+
+                if let currentURL = viewModel.currentProjectURL {
+                    Text("Current: \(currentURL.lastPathComponent)")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.primaryText)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Current: Unsaved project")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.primaryText)
+                }
+
+                HStack(spacing: 6) {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 7))
+                        .foregroundStyle(viewModel.hasUnsavedChanges ? AppTheme.warning : AppTheme.success)
+                    Text(viewModel.hasUnsavedChanges ? "Unsaved changes" : "All changes saved")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(viewModel.hasUnsavedChanges ? AppTheme.warning : AppTheme.success)
+                }
+
+                if let lastSaved = viewModel.lastSavedDate {
+                    Text("Saved: \(lastSaved.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.mutedText)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(AppTheme.panelBackgroundElevated)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(AppTheme.panelBorder, lineWidth: 1)
+            )
+        }
+    }
+
+    private func projectActionRow(
+        title: String,
+        systemImage: String,
+        iconColor: Color,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(iconColor)
+                    .frame(width: 20)
+                Text(title)
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.primaryText)
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private var appProfileDetails: some View {

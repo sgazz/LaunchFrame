@@ -27,6 +27,10 @@ enum AppTheme {
         dark: NSColor(calibratedRed: 0.13, green: 0.14, blue: 0.18, alpha: 1),
         light: NSColor(calibratedRed: 0.98, green: 0.985, blue: 0.995, alpha: 1)
     )
+    static let panelBackgroundElevated = adaptive(
+        dark: NSColor(calibratedRed: 0.16, green: 0.17, blue: 0.22, alpha: 1),
+        light: NSColor(calibratedRed: 1.0, green: 1.0, blue: 1.0, alpha: 1)
+    )
     static let panelBorder = adaptive(
         dark: NSColor.white.withAlphaComponent(0.10),
         light: NSColor.black.withAlphaComponent(0.10)
@@ -72,6 +76,7 @@ enum AppTheme {
     static let typographySubtitleAccent = Color(red: 0.52, green: 0.72, blue: 0.96) // soft blue
 
     // Export action accents
+    static let accentBlue = sectionProject
     static let exportPageAccent = sectionProject
     static let exportSetAccent = sectionWorkspace
     static let exportAllAccent = Color(red: 0.58, green: 0.43, blue: 0.88)
