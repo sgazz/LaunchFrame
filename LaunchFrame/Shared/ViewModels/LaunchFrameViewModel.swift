@@ -2,6 +2,8 @@ import SwiftUI
 import Combine
 import UniformTypeIdentifiers
 import AppKit
+import AVKit
+import AVFoundation
 
 @MainActor
 final class LaunchFrameViewModel: ObservableObject {
@@ -28,6 +30,9 @@ final class LaunchFrameViewModel: ObservableObject {
     @Published var selectedExportProfileID: String = ExportProfile.defaultProfile.id
     @Published var validationIssuesForSelectedSet: [ScreenshotValidationIssue] = []
     @Published var validationIssuesForProject: [ScreenshotValidationIssue] = []
+    @Published var activeVideoPlayer: AVPlayer?
+    @Published var isActiveVideoPlaying: Bool = false
+    @Published var latestExportReport: ExportReport?
 
     let imageImportService: ImageImportService
     let exportService: ExportService
@@ -36,6 +41,7 @@ final class LaunchFrameViewModel: ObservableObject {
     let validationService: ValidationService
 
     private var imageCache: [UUID: NSImage] = [:]
+    private var playerCache: [UUID: AVPlayer] = [:]
     private var cancellables: Set<AnyCancellable> = []
     private var suppressAutosave = false
     private var suppressDirtyTracking = false
@@ -99,6 +105,38 @@ final class LaunchFrameViewModel: ObservableObject {
 
     var selectedPageName: String {
         selectedPage?.name ?? "No Page"
+    }
+
+    var availableLocalizationLanguages: [LocalizationLanguage] {
+        LocalizationLanguage.allCases
+    }
+
+    var availableLanguages: [LocalizationLanguage] {
+        availableLocalizationLanguages
+    }
+
+    var activeLanguageDisplayName: String {
+        selectedPage?.activeLanguage.displayName ?? LocalizationLanguage.english.displayName
+    }
+
+    var missingLocalizationLanguages: [LocalizationLanguage] {
+        guard let page = selectedPage else { return [] }
+        let existing = Set(page.localizedCopies.map(\.language))
+        return LocalizationLanguage.allCases.filter { !existing.contains($0) }
+    }
+
+    var missingLanguagesForSelectedPage: [LocalizationLanguage] {
+        missingLocalizationLanguages
+    }
+
+    var activeLocalizedTitleText: String {
+        guard let page = selectedPage else { return "" }
+        return localizedCopy(for: page, language: page.activeLanguage)?.titleText ?? page.titleText
+    }
+
+    var activeLocalizedSubtitleText: String {
+        guard let page = selectedPage else { return "" }
+        return localizedCopy(for: page, language: page.activeLanguage)?.subtitleText ?? page.subtitleText
     }
 
     var availableTextPresetCategories: [TextPresetCategory] {
@@ -209,6 +247,38 @@ final class LaunchFrameViewModel: ObservableObject {
         return imageCache[page.id] ?? page.screenshotPNGData.flatMap { imageImportService.imageFromPNGData($0) }
     }
 
+    var selectedVideoURL: URL? {
+        guard let path = selectedPage?.videoFilePath, !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: path)
+    }
+
+    var hasSelectedVideoFile: Bool {
+        guard let url = selectedVideoURL else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    var effectiveVideoDuration: Double {
+        guard let url = selectedVideoURL else { return 0 }
+        let asset = AVAsset(url: url)
+        let total = asset.duration.seconds
+        guard total.isFinite, total > 0 else { return 0 }
+        let start = max(selectedPage?.videoTrimStartSeconds ?? 0, 0)
+        let end = min(selectedPage?.videoTrimEndSeconds ?? total, total)
+        return max(end - start, 0)
+    }
+
+    var totalVideoDuration: Double {
+        guard let url = selectedVideoURL else { return 0 }
+        let asset = AVAsset(url: url)
+        let total = asset.duration.seconds
+        guard total.isFinite, total > 0 else { return 0 }
+        return total
+    }
+
+    var effectiveVideoDurationLabel: String {
+        formatDuration(seconds: effectiveVideoDuration)
+    }
+
     var hasSelectedSet: Bool { selectedSet != nil }
     var hasSelectedPage: Bool { selectedPage != nil }
     var canDeleteSet: Bool { sets.count > 1 && hasSelectedSet }
@@ -223,6 +293,23 @@ final class LaunchFrameViewModel: ObservableObject {
         return selectedPageIndex < pagesInSelectedSet.count - 1
     }
     var canExportSelectedPage: Bool { hasSelectedPage }
+    var canExportSelectedVideo: Bool {
+        guard let page = selectedPage, page.contentMode == .video else { return false }
+        return hasSelectedVideoFile
+    }
+    var latestExportReportSummary: String {
+        guard let report = latestExportReport else { return "No export report yet" }
+        let setName = selectedSet?.name ?? "N/A"
+        let warnings = report.warnings.isEmpty ? "none" : report.warnings.joined(separator: "; ")
+        return """
+        Export completed:
+        - App: \(selectedSet?.appName ?? "N/A")
+        - Set: \(setName)
+        - Files: \(report.exportedFiles.count)
+        - Location: \(report.outputFolderPath)
+        - Warnings: \(warnings)
+        """
+    }
     var canExportAllPagesInSet: Bool { !(selectedSet?.pages.isEmpty ?? true) }
     var canExportAllSets: Bool { !sets.isEmpty }
     var usesGenericFrameStyle: Bool { effectiveFrameStyle.isGeneric }
@@ -457,6 +544,30 @@ final class LaunchFrameViewModel: ObservableObject {
         statusMessage = "Stranica pomerena nadole."
     }
 
+    func selectNextPage() {
+        guard let index = selectedPageIndex, !pagesInSelectedSet.isEmpty else { return }
+        let nextIndex = min(index + 1, pagesInSelectedSet.count - 1)
+        selectPage(id: pagesInSelectedSet[nextIndex].id)
+    }
+
+    func selectPreviousPage() {
+        guard let index = selectedPageIndex, !pagesInSelectedSet.isEmpty else { return }
+        let previousIndex = max(index - 1, 0)
+        selectPage(id: pagesInSelectedSet[previousIndex].id)
+    }
+
+    func selectNextSet() {
+        guard let index = selectedSetIndex, !sets.isEmpty else { return }
+        let nextIndex = min(index + 1, sets.count - 1)
+        selectSet(id: sets[nextIndex].id)
+    }
+
+    func selectPreviousSet() {
+        guard let index = selectedSetIndex, !sets.isEmpty else { return }
+        let previousIndex = max(index - 1, 0)
+        selectSet(id: sets[previousIndex].id)
+    }
+
     func selectPage(id: UUID) {
         guard pagesInSelectedSet.contains(where: { $0.id == id }) else { return }
         updateSelectedSet { set in
@@ -464,6 +575,58 @@ final class LaunchFrameViewModel: ObservableObject {
         }
         syncTemplateSelectionFromPage()
         runValidation()
+    }
+
+    func duplicateSelectedSetFromShortcut() {
+        duplicateSelectedSet()
+    }
+
+    func duplicateSelectedPageFromShortcut() {
+        duplicateSelectedPage()
+    }
+
+    func addPageFromShortcut() {
+        addPage()
+    }
+
+    func deleteSelectedPageWithConfirmation() {
+        guard canDeletePage else { return }
+        guard !isEditingTextField else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete selected page?"
+        alert.informativeText = "This action cannot be undone."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn {
+            deleteSelectedPage()
+        }
+    }
+
+    func deleteSelectedSetWithConfirmation() {
+        guard canDeleteSet else { return }
+        guard !isEditingTextField else { return }
+        let alert = NSAlert()
+        alert.messageText = "Delete selected set?"
+        alert.informativeText = "This action cannot be undone."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn {
+            deleteSelectedSet()
+        }
+    }
+
+    func applySelectedTemplateQuickAction() {
+        applyTemplate(selectedTemplate)
+    }
+
+    func applySelectedColorPresetQuickAction() {
+        applyColorPreset(selectedColorPreset)
+    }
+
+    func applyRandomTextPresetQuickAction() {
+        applyRandomTextPresetInSelectedCategory()
     }
 
     // MARK: - Import / Export
@@ -516,6 +679,117 @@ final class LaunchFrameViewModel: ObservableObject {
         }
     }
 
+    func selectVideoFromDisk() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie, .mpeg4Movie]
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            statusMessage = "Video fajl ne postoji na putanji."
+            return
+        }
+
+        let asset = AVAsset(url: url)
+        let total = asset.duration.seconds
+        let safeTotal = (total.isFinite && total > 0) ? total : 0
+
+        updateSelectedPage { page in
+            page.videoFilePath = url.path
+            page.contentMode = .video
+            page.videoTrimStartSeconds = 0
+            page.videoTrimEndSeconds = safeTotal > 0 ? safeTotal : nil
+        }
+        syncVideoPlayerFromSelectedPage()
+        statusMessage = "Učitan video: \(url.lastPathComponent)"
+    }
+
+    func toggleVideoPlayback() {
+        guard hasSelectedVideoFile else { return }
+        syncVideoPlayerFromSelectedPage()
+        guard let player = activeVideoPlayer else { return }
+        if isActiveVideoPlaying {
+            player.pause()
+            isActiveVideoPlaying = false
+        } else {
+            player.play()
+            isActiveVideoPlaying = true
+        }
+    }
+
+    func restartVideoPlayback() {
+        guard hasSelectedVideoFile else { return }
+        syncVideoPlayerFromSelectedPage()
+        guard let player = activeVideoPlayer else { return }
+        let start = max(selectedPage?.videoTrimStartSeconds ?? 0, 0)
+        player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
+        if isActiveVideoPlaying {
+            player.play()
+        }
+    }
+
+    func exportAppPreviewVideo() {
+        guard let page = selectedPage,
+              page.contentMode == .video,
+              let videoURL = selectedVideoURL,
+              FileManager.default.fileExists(atPath: videoURL.path) else {
+            statusMessage = "Nema dostupnog video fajla za export."
+            return
+        }
+        let resolvedPage = pageResolvedForActiveLanguage(page)
+
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.movie]
+        let baseName = exportNamingService.sanitizeName(page.name)
+        panel.nameFieldStringValue = "\(baseName)-preview.mov"
+
+        guard panel.runModal() == .OK, let outputURL = panel.url else { return }
+
+        let start = page.videoTrimStartSeconds
+        let end = page.videoTrimEndSeconds
+        let muted = page.videoMuteAudio
+
+        Task {
+            do {
+                try await exportService.exportAppPreviewVideo(
+                    page: resolvedPage,
+                    sourceVideoURL: videoURL,
+                    to: outputURL,
+                    startTimeSeconds: start,
+                    endTimeSeconds: end,
+                    muteAudio: muted
+                )
+                await MainActor.run {
+                    self.latestExportReport = ExportReport(
+                        exportType: .video,
+                        outputFolderPath: outputURL.deletingLastPathComponent().path,
+                        exportedFiles: [
+                            ExportedFileInfo(
+                                fileName: outputURL.lastPathComponent,
+                                filePath: outputURL.path,
+                                setName: self.selectedSet?.name,
+                                pageName: resolvedPage.name,
+                                devicePresetName: resolvedPage.devicePreset.displayName,
+                                width: Int(resolvedPage.devicePreset.size.width),
+                                height: Int(resolvedPage.devicePreset.size.height),
+                                language: resolvedPage.activeLanguage.localeCode,
+                                fileType: .mov
+                            )
+                        ]
+                    )
+                    self.statusMessage = "App Preview video uspešno eksportovan."
+                }
+            } catch {
+                await MainActor.run {
+                    self.statusMessage = "Video export nije uspeo: \(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
     func fitImageToWidth() {
         guard let page = selectedPage, let image = importedImage else { return }
         let imageAspect = safeAspect(width: image.size.width, height: image.size.height)
@@ -557,16 +831,34 @@ final class LaunchFrameViewModel: ObservableObject {
 
     func exportPNG() {
         guard let page = selectedPage else { return }
+        let resolvedPage = pageResolvedForActiveLanguage(page)
 
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
-        let fileName = exportNamingService.fileName(for: page, index: 0, profile: selectedExportProfile)
+        let fileName = exportNamingService.fileName(for: resolvedPage, index: 0, profile: selectedExportProfile)
         panel.nameFieldStringValue = fileName
 
         guard panel.runModal() == .OK, let url = panel.url else { return }
 
         do {
-            try exportService.exportPNG(page: page, image: importedImage, to: url)
+            try exportService.exportPNG(page: resolvedPage, image: importedImage, to: url)
+            latestExportReport = ExportReport(
+                exportType: .selectedPage,
+                outputFolderPath: url.deletingLastPathComponent().path,
+                exportedFiles: [
+                    ExportedFileInfo(
+                        fileName: url.lastPathComponent,
+                        filePath: url.path,
+                        setName: selectedSet?.name,
+                        pageName: resolvedPage.name,
+                        devicePresetName: resolvedPage.devicePreset.displayName,
+                        width: Int(resolvedPage.devicePreset.size.width),
+                        height: Int(resolvedPage.devicePreset.size.height),
+                        language: resolvedPage.activeLanguage.localeCode,
+                        fileType: .png
+                    )
+                ]
+            )
             statusMessage = "PNG uspešno eksportovan."
         } catch {
             statusMessage = error.localizedDescription
@@ -593,13 +885,33 @@ final class LaunchFrameViewModel: ObservableObject {
         do {
             let targetFolder = exportNamingService.folderURL(for: set, rootFolderURL: folderURL, profile: selectedExportProfile)
             try FileManager.default.createDirectory(at: targetFolder, withIntermediateDirectories: true)
+            var reportFiles: [ExportedFileInfo] = []
 
             for (index, page) in set.pages.enumerated() {
                 let image = imageForPage(page)
-                let fileName = exportNamingService.fileName(for: page, index: index, profile: selectedExportProfile)
+                let resolvedPage = pageResolvedForActiveLanguage(page)
+                let fileName = exportNamingService.fileName(for: resolvedPage, index: index, profile: selectedExportProfile)
                 let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: targetFolder)
-                try exportService.exportPNG(page: page, image: image, to: outputURL)
+                try exportService.exportPNG(page: resolvedPage, image: image, to: outputURL)
+                reportFiles.append(
+                    ExportedFileInfo(
+                        fileName: outputURL.lastPathComponent,
+                        filePath: outputURL.path,
+                        setName: set.name,
+                        pageName: resolvedPage.name,
+                        devicePresetName: resolvedPage.devicePreset.displayName,
+                        width: Int(resolvedPage.devicePreset.size.width),
+                        height: Int(resolvedPage.devicePreset.size.height),
+                        language: resolvedPage.activeLanguage.localeCode,
+                        fileType: .png
+                    )
+                )
             }
+            latestExportReport = ExportReport(
+                exportType: .selectedSet,
+                outputFolderPath: targetFolder.path,
+                exportedFiles: reportFiles
+            )
             statusMessage = "Exportovan je ceo set (\(set.pages.count) stranica)."
         } catch {
             statusMessage = "Export seta nije uspeo: \(error.localizedDescription)"
@@ -624,21 +936,53 @@ final class LaunchFrameViewModel: ObservableObject {
         guard panel.runModal() == .OK, let rootFolderURL = panel.url else { return }
 
         do {
+            var reportFiles: [ExportedFileInfo] = []
             for set in sets {
                 let setFolder = exportNamingService.folderURL(for: set, rootFolderURL: rootFolderURL, profile: selectedExportProfile)
                 try FileManager.default.createDirectory(at: setFolder, withIntermediateDirectories: true)
 
                 for (index, page) in set.pages.enumerated() {
                     let image = imageForPage(page)
-                    let fileName = exportNamingService.fileName(for: page, index: index, profile: selectedExportProfile)
+                    let resolvedPage = pageResolvedForActiveLanguage(page)
+                    let fileName = exportNamingService.fileName(for: resolvedPage, index: index, profile: selectedExportProfile)
                     let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: setFolder)
-                    try exportService.exportPNG(page: page, image: image, to: outputURL)
+                    try exportService.exportPNG(page: resolvedPage, image: image, to: outputURL)
+                    reportFiles.append(
+                        ExportedFileInfo(
+                            fileName: outputURL.lastPathComponent,
+                            filePath: outputURL.path,
+                            setName: set.name,
+                            pageName: resolvedPage.name,
+                            devicePresetName: resolvedPage.devicePreset.displayName,
+                            width: Int(resolvedPage.devicePreset.size.width),
+                            height: Int(resolvedPage.devicePreset.size.height),
+                            language: resolvedPage.activeLanguage.localeCode,
+                            fileType: .png
+                        )
+                    )
                 }
             }
+            latestExportReport = ExportReport(
+                exportType: .allSets,
+                outputFolderPath: rootFolderURL.path,
+                exportedFiles: reportFiles
+            )
             statusMessage = "Exportovani su svi setovi (\(sets.count))."
         } catch {
             statusMessage = "Export svih setova nije uspeo: \(error.localizedDescription)"
         }
+    }
+
+    func revealLatestExportFolderInFinder() {
+        guard let report = latestExportReport else { return }
+        NSWorkspace.shared.open(URL(fileURLWithPath: report.outputFolderPath))
+    }
+
+    func copyLatestExportReportSummary() {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(latestExportReportSummary, forType: .string)
+        statusMessage = "Export report summary kopiran."
     }
 
     // MARK: - Persistence
@@ -787,8 +1131,12 @@ final class LaunchFrameViewModel: ObservableObject {
 
     func applyTextPreset(_ preset: TextPreset) {
         updateSelectedPage { page in
-            page.titleText = preset.titleText
-            page.subtitleText = preset.subtitleText
+            upsertLocalizedCopy(
+                in: &page,
+                language: page.activeLanguage,
+                titleText: preset.titleText,
+                subtitleText: preset.subtitleText
+            )
             page.selectedTextPresetID = preset.id
         }
         selectedTextPresetCategory = preset.category
@@ -801,6 +1149,41 @@ final class LaunchFrameViewModel: ObservableObject {
         guard !candidates.isEmpty else { return }
         let preset = candidates.randomElement() ?? candidates[0]
         applyTextPreset(preset)
+    }
+
+    func addOrUpdateActiveLocalizedCopy() {
+        updateSelectedPage { page in
+            let currentTitle = localizedCopy(for: page, language: page.activeLanguage)?.titleText ?? page.titleText
+            let currentSubtitle = localizedCopy(for: page, language: page.activeLanguage)?.subtitleText ?? page.subtitleText
+            upsertLocalizedCopy(
+                in: &page,
+                language: page.activeLanguage,
+                titleText: currentTitle,
+                subtitleText: currentSubtitle
+            )
+        }
+        statusMessage = "Lokalizovani copy ažuriran za \(activeLanguageDisplayName)."
+    }
+
+    func createActiveCopyFromCurrentText() {
+        updateSelectedPage { page in
+            ensureLocalizedCopy(for: page.activeLanguage, in: &page)
+            upsertLocalizedCopy(
+                in: &page,
+                language: page.activeLanguage,
+                titleText: page.titleText,
+                subtitleText: page.subtitleText
+            )
+        }
+        statusMessage = "Kreiran je copy iz fallback teksta za \(activeLanguageDisplayName)."
+    }
+
+    func resetActiveLanguageCopy() {
+        updateSelectedPage { page in
+            page.localizedCopies.removeAll { $0.language == page.activeLanguage }
+        }
+        selectedTextPresetID = ""
+        statusMessage = "Resetovan je aktivni jezik na fallback tekst."
     }
 
     // MARK: - Validation
@@ -952,10 +1335,15 @@ final class LaunchFrameViewModel: ObservableObject {
 
     var titleTextBinding: Binding<String> {
         Binding(
-            get: { self.selectedPage?.titleText ?? "" },
+            get: { self.activeLocalizedTitleText },
             set: { value in
                 self.updateSelectedPage {
-                    $0.titleText = value
+                    self.upsertLocalizedCopy(
+                        in: &$0,
+                        language: $0.activeLanguage,
+                        titleText: value,
+                        subtitleText: self.localizedCopy(for: $0, language: $0.activeLanguage)?.subtitleText ?? $0.subtitleText
+                    )
                     $0.selectedTextPresetID = nil
                 }
                 self.selectedTextPresetID = ""
@@ -965,13 +1353,35 @@ final class LaunchFrameViewModel: ObservableObject {
 
     var subtitleTextBinding: Binding<String> {
         Binding(
-            get: { self.selectedPage?.subtitleText ?? "" },
+            get: { self.activeLocalizedSubtitleText },
             set: { value in
                 self.updateSelectedPage {
-                    $0.subtitleText = value
+                    self.upsertLocalizedCopy(
+                        in: &$0,
+                        language: $0.activeLanguage,
+                        titleText: self.localizedCopy(for: $0, language: $0.activeLanguage)?.titleText ?? $0.titleText,
+                        subtitleText: value
+                    )
                     $0.selectedTextPresetID = nil
                 }
                 self.selectedTextPresetID = ""
+            }
+        )
+    }
+
+    var localizedTitleBinding: Binding<String> {
+        titleTextBinding
+    }
+
+    var localizedSubtitleBinding: Binding<String> {
+        subtitleTextBinding
+    }
+
+    var activeLanguageBinding: Binding<LocalizationLanguage> {
+        Binding(
+            get: { self.selectedPage?.activeLanguage ?? .english },
+            set: { language in
+                self.updateSelectedPage { $0.activeLanguage = language }
             }
         )
     }
@@ -1187,6 +1597,52 @@ final class LaunchFrameViewModel: ObservableObject {
         )
     }
 
+    var contentModeBinding: Binding<PageContentMode> {
+        Binding(
+            get: { self.selectedPage?.contentMode ?? .screenshot },
+            set: { value in
+                self.updateSelectedPage { $0.contentMode = value }
+                self.syncVideoPlayerFromSelectedPage()
+            }
+        )
+    }
+
+    var videoTrimStartBinding: Binding<Double> {
+        Binding(
+            get: { self.selectedPage?.videoTrimStartSeconds ?? 0 },
+            set: { newValue in
+                self.updateSelectedPage { page in
+                    let maxEnd = page.videoTrimEndSeconds ?? newValue
+                    page.videoTrimStartSeconds = max(0, min(newValue, maxEnd))
+                }
+            }
+        )
+    }
+
+    var videoTrimEndBinding: Binding<Double> {
+        Binding(
+            get: {
+                guard let page = self.selectedPage else { return 0 }
+                return page.videoTrimEndSeconds ?? max(page.videoTrimStartSeconds, 0)
+            },
+            set: { newValue in
+                self.updateSelectedPage { page in
+                    let clamped = max(newValue, page.videoTrimStartSeconds)
+                    page.videoTrimEndSeconds = clamped
+                }
+            }
+        )
+    }
+
+    var videoMuteAudioBinding: Binding<Bool> {
+        Binding(
+            get: { self.selectedPage?.videoMuteAudio ?? false },
+            set: { value in
+                self.updateSelectedPage { $0.videoMuteAudio = value }
+            }
+        )
+    }
+
     // MARK: - Internal Helpers
 
     private var selectedSetIndex: Int? {
@@ -1238,7 +1694,9 @@ final class LaunchFrameViewModel: ObservableObject {
 
         ensureSelectedPageExists()
         rebuildImageCache()
+        playerCache.removeAll()
         syncTemplateSelectionFromPage()
+        syncVideoPlayerFromSelectedPage()
         runValidation()
     }
 
@@ -1282,6 +1740,56 @@ final class LaunchFrameViewModel: ObservableObject {
         return decoded
     }
 
+    private func localizedCopy(for page: ScreenshotPage, language: LocalizationLanguage) -> LocalizedCopy? {
+        page.localizedCopies.first(where: { $0.language == language })
+    }
+
+    func ensureLocalizedCopy(for language: LocalizationLanguage) {
+        updateSelectedPage { page in
+            ensureLocalizedCopy(for: language, in: &page)
+        }
+    }
+
+    private func ensureLocalizedCopy(for language: LocalizationLanguage, in page: inout ScreenshotPage) {
+        guard localizedCopy(for: page, language: language) == nil else { return }
+        page.localizedCopies.append(
+            LocalizedCopy(
+                language: language,
+                titleText: page.titleText,
+                subtitleText: page.subtitleText
+            )
+        )
+    }
+
+    private func upsertLocalizedCopy(
+        in page: inout ScreenshotPage,
+        language: LocalizationLanguage,
+        titleText: String,
+        subtitleText: String
+    ) {
+        if let index = page.localizedCopies.firstIndex(where: { $0.language == language }) {
+            page.localizedCopies[index].titleText = titleText
+            page.localizedCopies[index].subtitleText = subtitleText
+        } else {
+            page.localizedCopies.append(
+                LocalizedCopy(
+                    language: language,
+                    titleText: titleText,
+                    subtitleText: subtitleText
+                )
+            )
+        }
+    }
+
+    private func pageResolvedForActiveLanguage(_ page: ScreenshotPage) -> ScreenshotPage {
+        var resolved = page
+        if let localized = localizedCopy(for: page, language: page.activeLanguage) {
+            resolved.titleText = localized.titleText
+            resolved.subtitleText = localized.subtitleText
+        }
+        return resolved
+    }
+
     private func rebuildImageCache() {
         imageCache = sets.flatMap(\.pages).reduce(into: [:]) { cache, page in
             if let data = page.screenshotPNGData,
@@ -1311,6 +1819,7 @@ final class LaunchFrameViewModel: ObservableObject {
         } else {
             selectedTextPresetID = filteredTextPresets.first?.id ?? availableTextPresets.first?.id ?? ""
         }
+        syncVideoPlayerFromSelectedPage()
     }
 
     private func setupAutosavePipeline() {
@@ -1397,6 +1906,11 @@ final class LaunchFrameViewModel: ObservableObject {
         }
     }
 
+    private var isEditingTextField: Bool {
+        guard let responder = NSApp.keyWindow?.firstResponder else { return false }
+        return responder is NSTextView
+    }
+
     private func saveBeforeDestructiveAction() -> Bool {
         if currentProjectURL != nil {
             saveProject()
@@ -1425,6 +1939,42 @@ final class LaunchFrameViewModel: ObservableObject {
     private func safeAspect(width: CGFloat, height: CGFloat) -> Double {
         guard width.isFinite, height.isFinite, height > 0 else { return 1 }
         return max(Double(width / height), 0.0001)
+    }
+
+    private func syncVideoPlayerFromSelectedPage() {
+        if let current = activeVideoPlayer, current.rate > 0 {
+            current.pause()
+        }
+        guard let page = selectedPage,
+              page.contentMode == .video,
+              let videoURL = selectedVideoURL,
+              FileManager.default.fileExists(atPath: videoURL.path) else {
+            activeVideoPlayer = nil
+            isActiveVideoPlaying = false
+            return
+        }
+
+        if let cached = playerCache[page.id] {
+            activeVideoPlayer = cached
+            isActiveVideoPlaying = cached.rate > 0
+            return
+        }
+
+        let player = AVPlayer(url: videoURL)
+        player.actionAtItemEnd = .pause
+        let start = max(page.videoTrimStartSeconds, 0)
+        player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
+        playerCache[page.id] = player
+        activeVideoPlayer = player
+        isActiveVideoPlaying = false
+    }
+
+    private func formatDuration(seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "00:00" }
+        let total = Int(seconds.rounded())
+        let mins = total / 60
+        let secs = total % 60
+        return String(format: "%02d:%02d", mins, secs)
     }
 
 }

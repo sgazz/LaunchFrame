@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import AVKit
 
 private enum PreviewSizeMode: String, CaseIterable, Identifiable {
     case small
@@ -97,13 +98,13 @@ struct PreviewCanvasView: View {
             Divider().frame(height: 20)
 
             Button("Fit Width") { viewModel.fitImageToWidth() }
-                .disabled(viewModel.importedImage == nil)
+                .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
             Button("Fit Height") { viewModel.fitImageToHeight() }
-                .disabled(viewModel.importedImage == nil)
+                .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
             Button("Center") { viewModel.centerImage() }
-                .disabled(viewModel.importedImage == nil)
+                .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
             Button("Reset Image") { viewModel.resetImageTransform() }
-                .disabled(viewModel.importedImage == nil)
+                .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
 
             Spacer()
 
@@ -155,7 +156,7 @@ struct PreviewCanvasView: View {
                 }
 
                 VStack(spacing: 10) {
-                    Text(page?.titleText ?? "")
+                    Text(viewModel.activeLocalizedTitleText)
                         .font(
                             resolvedFont(
                                 name: page?.titleFontName ?? "System",
@@ -170,7 +171,7 @@ struct PreviewCanvasView: View {
                         .padding(.horizontal, 24)
                         .offset(y: page?.titleYOffset ?? 0)
 
-                    Text(page?.subtitleText ?? "")
+                    Text(viewModel.activeLocalizedSubtitleText)
                         .font(
                             resolvedFont(
                                 name: page?.subtitleFontName ?? "System",
@@ -186,33 +187,63 @@ struct PreviewCanvasView: View {
 
                     Spacer(minLength: 10)
 
-                    if let image = viewModel.importedImage {
-                        let pageForFrame = viewModel.selectedPage ?? ScreenshotPage.makeDefault(index: 1)
-                        ZStack {
-                            Image(nsImage: image)
-                                .resizable()
-                                .scaledToFit()
-
-                            DeviceFrameLayerView(page: pageForFrame, resolvedStyle: viewModel.effectiveFrameStyle)
-                        }
-                        .scaleEffect(CGFloat((viewModel.selectedPage?.imageScale ?? 1) * (viewModel.selectedPage?.frameScale ?? 1)))
-                        .offset(
-                            x: CGFloat(viewModel.selectedPage?.imageOffsetX ?? 0),
-                            y: CGFloat(viewModel.selectedPage?.imageOffsetY ?? 0)
-                        )
-                        .padding(.horizontal, 32)
-                        .padding(.bottom, 28)
-                    } else {
-                        ContentUnavailableView(
-                            "No screenshot imported",
-                            systemImage: "photo.badge.plus",
-                            description: Text("Drop an image here or use Import Image in the sidebar.")
-                        )
-                        .foregroundStyle(.white)
-                        .padding(.bottom, 30)
-                    }
+                    mediaContentView
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private var mediaContentView: some View {
+        if viewModel.selectedPage?.contentMode == .video {
+            if let player = viewModel.activeVideoPlayer, viewModel.hasSelectedVideoFile {
+                let pageForFrame = viewModel.selectedPage ?? ScreenshotPage.makeDefault(index: 1)
+                ZStack {
+                    VideoPlayer(player: player)
+                        .clipShape(RoundedRectangle(cornerRadius: 18))
+
+                    DeviceFrameLayerView(page: pageForFrame, resolvedStyle: viewModel.effectiveFrameStyle)
+                }
+                .scaleEffect(CGFloat((viewModel.selectedPage?.imageScale ?? 1) * (viewModel.selectedPage?.frameScale ?? 1)))
+                .offset(
+                    x: CGFloat(viewModel.selectedPage?.imageOffsetX ?? 0),
+                    y: CGFloat(viewModel.selectedPage?.imageOffsetY ?? 0)
+                )
+                .padding(.horizontal, 32)
+                .padding(.bottom, 28)
+            } else {
+                ContentUnavailableView(
+                    "No video imported",
+                    systemImage: "film.badge.plus",
+                    description: Text("Import a .mov or .mp4 file from the Video section.")
+                )
+                .foregroundStyle(.white)
+                .padding(.bottom, 30)
+            }
+        } else if let image = viewModel.importedImage {
+            let pageForFrame = viewModel.selectedPage ?? ScreenshotPage.makeDefault(index: 1)
+            ZStack {
+                Image(nsImage: image)
+                    .resizable()
+                    .scaledToFit()
+
+                DeviceFrameLayerView(page: pageForFrame, resolvedStyle: viewModel.effectiveFrameStyle)
+            }
+            .scaleEffect(CGFloat((viewModel.selectedPage?.imageScale ?? 1) * (viewModel.selectedPage?.frameScale ?? 1)))
+            .offset(
+                x: CGFloat(viewModel.selectedPage?.imageOffsetX ?? 0),
+                y: CGFloat(viewModel.selectedPage?.imageOffsetY ?? 0)
+            )
+            .padding(.horizontal, 32)
+            .padding(.bottom, 28)
+        } else {
+            ContentUnavailableView(
+                "No screenshot imported",
+                systemImage: "photo.badge.plus",
+                description: Text("Drop an image here or use Import Image in the sidebar.")
+            )
+            .foregroundStyle(.white)
+            .padding(.bottom, 30)
         }
     }
 

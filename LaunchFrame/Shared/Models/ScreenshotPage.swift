@@ -1,6 +1,20 @@
 import Foundation
 import SwiftUI
 
+enum PageContentMode: String, Codable, CaseIterable, Identifiable {
+    case screenshot
+    case video
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .screenshot: return "Screenshot Mode"
+        case .video: return "Video Mode"
+        }
+    }
+}
+
 struct ScreenshotPage: Identifiable, Codable, Hashable {
     var id: UUID
     var name: String
@@ -34,6 +48,13 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
     var selectedTemplateName: String?
     var selectedColorPresetID: String?
     var selectedTextPresetID: String?
+    var contentMode: PageContentMode
+    var videoFilePath: String?
+    var videoTrimStartSeconds: Double
+    var videoTrimEndSeconds: Double?
+    var videoMuteAudio: Bool
+    var localizedCopies: [LocalizedCopy]
+    var activeLanguage: LocalizationLanguage
 
     init(
         id: UUID,
@@ -67,7 +88,14 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         subtitleYOffset: Double,
         selectedTemplateName: String?,
         selectedColorPresetID: String?,
-        selectedTextPresetID: String?
+        selectedTextPresetID: String?,
+        contentMode: PageContentMode,
+        videoFilePath: String?,
+        videoTrimStartSeconds: Double,
+        videoTrimEndSeconds: Double?,
+        videoMuteAudio: Bool,
+        localizedCopies: [LocalizedCopy],
+        activeLanguage: LocalizationLanguage
     ) {
         self.id = id
         self.name = name
@@ -101,6 +129,13 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         self.selectedTemplateName = selectedTemplateName
         self.selectedColorPresetID = selectedColorPresetID
         self.selectedTextPresetID = selectedTextPresetID
+        self.contentMode = contentMode
+        self.videoFilePath = videoFilePath
+        self.videoTrimStartSeconds = videoTrimStartSeconds
+        self.videoTrimEndSeconds = videoTrimEndSeconds
+        self.videoMuteAudio = videoMuteAudio
+        self.localizedCopies = localizedCopies
+        self.activeLanguage = activeLanguage
     }
 
     static func makeDefault(index: Int) -> ScreenshotPage {
@@ -136,7 +171,14 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
             subtitleYOffset: TemplateStyle.defaultStyle.subtitleYOffset,
             selectedTemplateName: TemplateStyle.defaultStyle.id,
             selectedColorPresetID: nil,
-            selectedTextPresetID: nil
+            selectedTextPresetID: nil,
+            contentMode: .screenshot,
+            videoFilePath: nil,
+            videoTrimStartSeconds: 0,
+            videoTrimEndSeconds: nil,
+            videoMuteAudio: false,
+            localizedCopies: [],
+            activeLanguage: .english
         )
     }
 
@@ -173,6 +215,13 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         case selectedTemplateName
         case selectedColorPresetID
         case selectedTextPresetID
+        case contentMode
+        case videoFilePath
+        case videoTrimStartSeconds
+        case videoTrimEndSeconds
+        case videoMuteAudio
+        case localizedCopies
+        case activeLanguage
     }
 
     init(from decoder: Decoder) throws {
@@ -210,5 +259,12 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         selectedTemplateName = try container.decodeIfPresent(String.self, forKey: .selectedTemplateName)
         selectedColorPresetID = try container.decodeIfPresent(String.self, forKey: .selectedColorPresetID)
         selectedTextPresetID = try container.decodeIfPresent(String.self, forKey: .selectedTextPresetID)
+        contentMode = try container.decodeIfPresent(PageContentMode.self, forKey: .contentMode) ?? .screenshot
+        videoFilePath = try container.decodeIfPresent(String.self, forKey: .videoFilePath)
+        videoTrimStartSeconds = try container.decodeIfPresent(Double.self, forKey: .videoTrimStartSeconds) ?? 0
+        videoTrimEndSeconds = try container.decodeIfPresent(Double.self, forKey: .videoTrimEndSeconds)
+        videoMuteAudio = try container.decodeIfPresent(Bool.self, forKey: .videoMuteAudio) ?? false
+        localizedCopies = try container.decodeIfPresent([LocalizedCopy].self, forKey: .localizedCopies) ?? []
+        activeLanguage = try container.decodeIfPresent(LocalizationLanguage.self, forKey: .activeLanguage) ?? .english
     }
 }

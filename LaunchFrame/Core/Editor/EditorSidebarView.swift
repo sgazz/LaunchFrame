@@ -7,14 +7,17 @@ struct EditorSidebarView: View {
     @State private var showAppProfilesSection = false
     @State private var showPageDetailsSection = false
     @State private var showTextContentSection = true
+    @State private var showLocalizationSection = true
     @State private var showBackgroundSection = true
     @State private var showTextPresetsSection = false
     @State private var showColorPresetsSection = false
     @State private var showTemplateSection = false
     @State private var showTypographySection = false
     @State private var showDeviceFrameSection = false
+    @State private var showVideoSection = true
     @State private var showChecklistSection = false
     @State private var showExportSection = true
+    @State private var showLastExportReportSection = true
     @State private var showExportAllPagesIssueConfirmation = false
     @State private var showExportAllSetsIssueConfirmation = false
 
@@ -160,11 +163,128 @@ struct EditorSidebarView: View {
                             .help(TooltipStrings.Editor.subtitleField)
                             .disabled(!viewModel.hasSelectedPage)
 
+                        Picker("Mode", selection: viewModel.contentModeBinding) {
+                            ForEach(PageContentMode.allCases) { mode in
+                                Text(mode.displayName).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .disabled(!viewModel.hasSelectedPage)
+
                         Button("Uvezi sliku") {
                             viewModel.selectImageFromDisk()
                         }
                         .help(TooltipStrings.Editor.importImage)
+                        .disabled(!viewModel.hasSelectedPage || viewModel.contentModeBinding.wrappedValue != .screenshot)
+                    }
+                }
+
+                DisclosureGroup("Localization", isExpanded: $showLocalizationSection) {
+                    VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+                        Picker("Active language", selection: viewModel.activeLanguageBinding) {
+                            ForEach(viewModel.availableLocalizationLanguages) { language in
+                                Text("\(language.displayName) (\(language.localeCode))").tag(language)
+                            }
+                        }
+                        .pickerStyle(.menu)
                         .disabled(!viewModel.hasSelectedPage)
+
+                        TextField("Localized title", text: viewModel.localizedTitleBinding)
+                            .disabled(!viewModel.hasSelectedPage)
+                        TextField("Localized subtitle", text: viewModel.localizedSubtitleBinding)
+                            .disabled(!viewModel.hasSelectedPage)
+
+                        Button("Create Copy From Current Text") {
+                            viewModel.createActiveCopyFromCurrentText()
+                        }
+                        .disabled(!viewModel.hasSelectedPage)
+
+                        Button("Reset Active Language Copy") {
+                            viewModel.resetActiveLanguageCopy()
+                        }
+                        .disabled(!viewModel.hasSelectedPage)
+
+                        let missing = viewModel.missingLanguagesForSelectedPage
+                        if !missing.isEmpty {
+                            Text("Missing: \(missing.map { "\($0.displayName) (\($0.localeCode))" }.joined(separator: ", "))")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Text("All supported languages have localized copy")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                DisclosureGroup("Video", isExpanded: $showVideoSection) {
+                    VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+                        Button("Import Video") {
+                            viewModel.selectVideoFromDisk()
+                        }
+                        .disabled(!viewModel.hasSelectedPage)
+
+                        HStack(spacing: 8) {
+                            Button(viewModel.isActiveVideoPlaying ? "Pause" : "Play") {
+                                viewModel.toggleVideoPlayback()
+                            }
+                            .disabled(!viewModel.hasSelectedVideoFile)
+
+                            Button("Restart") {
+                                viewModel.restartVideoPlayback()
+                            }
+                            .disabled(!viewModel.hasSelectedVideoFile)
+                        }
+
+                        let durationMax = max(viewModel.totalVideoDuration, 0)
+
+                        if durationMax > 0 {
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text("Start time")
+                                    Spacer()
+                                    Text(String(format: "%.2fs", viewModel.videoTrimStartBinding.wrappedValue))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Slider(
+                                    value: viewModel.videoTrimStartBinding,
+                                    in: 0...durationMax
+                                )
+                                .disabled(!viewModel.hasSelectedVideoFile)
+                            }
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text("End time")
+                                    Spacer()
+                                    Text(String(format: "%.2fs", viewModel.videoTrimEndBinding.wrappedValue))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Slider(
+                                    value: viewModel.videoTrimEndBinding,
+                                    in: 0...durationMax
+                                )
+                                .disabled(!viewModel.hasSelectedVideoFile)
+                            }
+                        } else {
+                            Text("No video duration available")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+
+                        Text("Duration: \(viewModel.effectiveVideoDurationLabel)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+
+                        Toggle("Mute audio", isOn: viewModel.videoMuteAudioBinding)
+                            .disabled(!viewModel.hasSelectedVideoFile)
+
+                        Button("Export App Preview Video") {
+                            viewModel.exportAppPreviewVideo()
+                        }
+                        .disabled(!viewModel.canExportSelectedVideo)
                     }
                 }
 
@@ -575,6 +695,54 @@ struct EditorSidebarView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
+
+                DisclosureGroup("Last Export Report", isExpanded: $showLastExportReportSection) {
+                    VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+                        if let report = viewModel.latestExportReport {
+                            Text("Date: \(report.exportDate.formatted(date: .numeric, time: .shortened))")
+                                .font(.caption)
+                            Text("Type: \(report.exportType.displayName)")
+                                .font(.caption)
+                            Text("Output: \(report.outputFolderPath)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                            Text("Files: \(report.exportedFiles.count)")
+                                .font(.caption.weight(.semibold))
+
+                            if !report.warnings.isEmpty {
+                                Text("Warnings: \(report.warnings.joined(separator: "; "))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.orange)
+                            }
+                            if !report.errors.isEmpty {
+                                Text("Errors: \(report.errors.joined(separator: "; "))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.red)
+                            }
+
+                            ForEach(report.exportedFiles.prefix(20)) { file in
+                                Text("• \(file.fileName) (\(file.fileType.rawValue.uppercased()), \(file.width)x\(file.height))")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                            }
+
+                            HStack(spacing: 8) {
+                                Button("Reveal Output Folder in Finder") {
+                                    viewModel.revealLatestExportFolderInFinder()
+                                }
+                                Button("Copy Report Summary") {
+                                    viewModel.copyLatestExportReportSummary()
+                                }
+                            }
+                        } else {
+                            Text("No export report yet.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.top, 6)
                 }
 
                 DisclosureGroup("Pre-Export Checklist", isExpanded: $showChecklistSection) {

@@ -48,6 +48,41 @@ struct LaunchFrameApp: App {
                     .keyboardShortcut("E", modifiers: [.command, .shift])
             }
 
+            CommandMenu("Pages") {
+                Button("Next Page") { viewModel.selectNextPage() }
+                    .keyboardShortcut("]", modifiers: .command)
+                Button("Previous Page") { viewModel.selectPreviousPage() }
+                    .keyboardShortcut("[", modifiers: .command)
+                Divider()
+                Button("Duplicate Page") { viewModel.duplicateSelectedPageFromShortcut() }
+                    .keyboardShortcut("d", modifiers: .command)
+                Button("Add Page") { viewModel.addPageFromShortcut() }
+                    .keyboardShortcut("n", modifiers: [.command, .option])
+                Button("Delete Page") { viewModel.deleteSelectedPageWithConfirmation() }
+                    .keyboardShortcut(.delete, modifiers: [])
+            }
+
+            CommandMenu("Sets") {
+                Button("Next Set") { viewModel.selectNextSet() }
+                    .keyboardShortcut("]", modifiers: [.command, .shift])
+                Button("Previous Set") { viewModel.selectPreviousSet() }
+                    .keyboardShortcut("[", modifiers: [.command, .shift])
+                Divider()
+                Button("Duplicate Set") { viewModel.duplicateSelectedSetFromShortcut() }
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+            }
+
+            CommandMenu("Quick Actions") {
+                Button("Apply Random Text Preset") { viewModel.applyRandomTextPresetQuickAction() }
+                Button("Apply Selected Template") { viewModel.applySelectedTemplateQuickAction() }
+                Button("Apply Selected Color Preset") { viewModel.applySelectedColorPresetQuickAction() }
+                Divider()
+                Button("Center Image") { viewModel.centerImage() }
+                Button("Fit Image Width") { viewModel.fitImageToWidth() }
+                Button("Fit Image Height") { viewModel.fitImageToHeight() }
+                Button("Reset Image Transform") { viewModel.resetImageTransform() }
+            }
+
             CommandMenu("Tools") {
                 Button("Run Checklist") { viewModel.runValidation() }
                     .keyboardShortcut("r", modifiers: .command)
