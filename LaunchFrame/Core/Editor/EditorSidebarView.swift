@@ -57,6 +57,28 @@ struct EditorSidebarView: View {
                             Button("Save As") { viewModel.saveProjectAs() }
                         }
 
+                        Group {
+                            if let currentURL = viewModel.currentProjectURL {
+                                Text("Current: \(currentURL.lastPathComponent)")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.secondaryText)
+                            } else {
+                                Text("Current: Unsaved project")
+                                    .font(.caption)
+                                    .foregroundStyle(AppTheme.secondaryText)
+                            }
+
+                            if viewModel.hasUnsavedChanges {
+                                Text("Unsaved changes")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(AppTheme.warning)
+                            } else if let lastSaved = viewModel.lastSavedDate {
+                                Text("Saved: \(lastSaved.formatted(date: .omitted, time: .shortened))")
+                                    .font(.caption2)
+                                    .foregroundStyle(AppTheme.mutedText)
+                            }
+                        }
+
                         Picker("Mode", selection: viewModel.contentModeBinding) {
                             ForEach(PageContentMode.allCases) { mode in
                                 Text(mode == .screenshot ? "Screenshot" : "Video").tag(mode)
@@ -382,41 +404,9 @@ struct EditorSidebarView: View {
                             .disabled(!viewModel.canExportSelectedVideo)
                         }
 
-                        Button("Save Project") {
-                            viewModel.saveProject()
-                        }
-
-                        Button("Save Project As") {
-                            viewModel.saveProjectAs()
-                        }
-
-                        Button("Open Project") {
-                            viewModel.openProject()
-                        }
-
-                        Button("New Project") {
-                            viewModel.newProject()
-                        }
-
-                        if let currentURL = viewModel.currentProjectURL {
-                            Text("Current: \(currentURL.lastPathComponent)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        } else {
-                            Text("Current: Unsaved project")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-
-                        if viewModel.hasUnsavedChanges {
-                            Text("Unsaved changes")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.orange)
-                        } else if let lastSaved = viewModel.lastSavedDate {
-                            Text("Saved: \(lastSaved.formatted(date: .omitted, time: .shortened))")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+                        Text("Exports use selected profile settings.")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.mutedText)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .tint(AppTheme.sectionExport)

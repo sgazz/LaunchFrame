@@ -3,83 +3,121 @@ import SwiftUI
 struct InspectorPanelView: View {
     @ObservedObject var viewModel: LaunchFrameViewModel
 
+    @State private var showAppearanceSection = true
     @State private var showSelectionSection = true
     @State private var showCanvasSection = true
     @State private var showStylingSection = true
-    @State private var showExportSection = true
     @State private var showVideoSection = true
+    @State private var showExportReadinessSection = true
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 Text("Inspector")
                     .font(.headline)
                     .foregroundStyle(AppTheme.primaryText)
                     .padding(.bottom, 4)
 
-                card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "circle.lefthalf.filled")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(AppTheme.secondaryText)
-                            Text("Appearance")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(AppTheme.primaryText)
-                        }
-
+                InspectorSectionCard(
+                    title: "Appearance",
+                    systemImage: "circle.lefthalf.filled",
+                    accent: AppTheme.sectionDevice,
+                    isExpanded: $showAppearanceSection
+                ) {
+                    InspectorSubcard(title: "Theme") {
                         Picker("Appearance", selection: $viewModel.appearancePreference) {
                             ForEach(LaunchFrameViewModel.AppearancePreference.allCases) { preference in
                                 Text(preference.displayName).tag(preference)
                             }
                         }
                         .pickerStyle(.segmented)
+
+                        InspectorInfoRow(label: "Current", value: currentThemeStatus)
                     }
                 }
 
-                card {
-                    DisclosureGroup("Selection", isExpanded: $showSelectionSection) {
-                        infoRow("Set", viewModel.selectedSetName)
-                        infoRow("Page", viewModel.selectedPageName)
-                        infoRow("Content", currentContentModeLabel)
+                InspectorSectionCard(
+                    title: "Selection",
+                    systemImage: "cursorarrow.rays",
+                    accent: AppTheme.sectionProject,
+                    isExpanded: $showSelectionSection
+                ) {
+                    InspectorSubcard(title: "Current Selection") {
+                        InspectorInfoRow(label: "Set", value: viewModel.selectedSetName)
+                        InspectorInfoRow(label: "Page", value: viewModel.selectedPageName)
+                        InspectorInfoRow(label: "Content mode", value: currentContentModeLabel)
                     }
                 }
 
-                card {
-                    DisclosureGroup("Canvas", isExpanded: $showCanvasSection) {
-                        infoRow("Device", viewModel.selectedPreset.displayName)
-                        infoRow("Dimensions", viewModel.selectedPreset.resolutionLabel)
-                        infoRow("Scale", String(format: "%.2f", selectedPage?.imageScale ?? 1))
-                        infoRow("Position X", String(format: "%.1f", selectedPage?.imageOffsetX ?? 0))
-                        infoRow("Position Y", String(format: "%.1f", selectedPage?.imageOffsetY ?? 0))
+                InspectorSectionCard(
+                    title: "Canvas",
+                    systemImage: "rectangle.dashed",
+                    accent: AppTheme.sectionPositionSize,
+                    isExpanded: $showCanvasSection
+                ) {
+                    InspectorSubcard(title: "Device") {
+                        InspectorInfoRow(label: "Preset", value: viewModel.selectedPreset.displayName)
+                        InspectorInfoRow(label: "Dimensions", value: viewModel.selectedPreset.resolutionLabel)
+                    }
+                    InspectorSubcard(title: "Image Position") {
+                        InspectorInfoRow(label: "Scale", value: String(format: "%.2f", selectedPage?.imageScale ?? 1))
+                        InspectorInfoRow(label: "X", value: String(format: "%.1f", selectedPage?.imageOffsetX ?? 0))
+                        InspectorInfoRow(label: "Y", value: String(format: "%.1f", selectedPage?.imageOffsetY ?? 0))
                     }
                 }
 
-                card {
-                    DisclosureGroup("Styling", isExpanded: $showStylingSection) {
-                        infoRow("Template", viewModel.selectedTemplate.displayName)
-                        infoRow("Color preset", viewModel.selectedColorPreset.displayName)
-                        infoRow("Text preset", viewModel.selectedTextPreset.displayName)
-                        infoRow("Frame style", viewModel.effectiveFrameStyle.displayName)
+                InspectorSectionCard(
+                    title: "Styling",
+                    systemImage: "wand.and.stars",
+                    accent: AppTheme.sectionDesign,
+                    isExpanded: $showStylingSection
+                ) {
+                    InspectorSubcard(title: "Applied Styles") {
+                        InspectorInfoRow(label: "Template", value: viewModel.selectedTemplate.displayName)
+                        InspectorInfoRow(label: "Color preset", value: viewModel.selectedColorPreset.displayName)
+                        InspectorInfoRow(label: "Text preset", value: viewModel.selectedTextPreset.displayName)
+                        InspectorInfoRow(label: "Typography", value: typographySummary)
+                        InspectorInfoRow(label: "Frame style", value: viewModel.effectiveFrameStyle.displayName)
                     }
                 }
 
-                card {
-                    DisclosureGroup("Export", isExpanded: $showExportSection) {
-                        infoRow("Profile", viewModel.selectedExportProfile.displayName)
-                        infoRow("Validation", validationStatusLabel)
+                InspectorSectionCard(
+                    title: "Export Readiness",
+                    systemImage: "checkmark.seal",
+                    accent: exportAccent,
+                    isExpanded: $showExportReadinessSection
+                ) {
+                    InspectorSubcard(title: "Validation") {
+                        InspectorInfoRow(label: "Profile", value: viewModel.selectedExportProfile.displayName)
+                        HStack(spacing: 6) {
+                            InspectorBadge(text: "Errors \(errorCount)", tint: AppTheme.error)
+                            InspectorBadge(text: "Warnings \(warningCount)", tint: AppTheme.warning)
+                            if errorCount == 0 && warningCount == 0 {
+                                InspectorBadge(text: "Ready", tint: AppTheme.success)
+                            }
+                        }
+                        InspectorInfoRow(label: "Status", value: validationStatusLabel)
                     }
                 }
 
                 if selectedPage?.contentMode == .video {
-                    card {
-                        DisclosureGroup("Video", isExpanded: $showVideoSection) {
-                            infoRow("Duration", viewModel.effectiveVideoDurationLabel)
-                            infoRow(
-                                "Trim range",
-                                "\(formattedSeconds(selectedPage?.videoTrimStartSeconds ?? 0)) - \(formattedSeconds(selectedPage?.videoTrimEndSeconds ?? viewModel.totalVideoDuration))"
+                    InspectorSectionCard(
+                        title: "Video Info",
+                        systemImage: "film",
+                        accent: AppTheme.sectionContent,
+                        isExpanded: $showVideoSection
+                    ) {
+                        InspectorSubcard(title: "Playback") {
+                            InspectorInfoRow(label: "Duration", value: viewModel.effectiveVideoDurationLabel)
+                            InspectorInfoRow(
+                                label: "Trim range",
+                                value: "\(formattedSeconds(selectedPage?.videoTrimStartSeconds ?? 0)) - \(formattedSeconds(selectedPage?.videoTrimEndSeconds ?? viewModel.totalVideoDuration))"
                             )
-                            infoRow("Mute", (selectedPage?.videoMuteAudio ?? false) ? "On" : "Off")
+                            InspectorInfoRow(label: "Mute", value: (selectedPage?.videoMuteAudio ?? false) ? "On" : "Off")
+                        }
+                        InspectorSubcard(title: "Video File") {
+                            InspectorInfoRow(label: "Status", value: viewModel.hasSelectedVideoFile ? "Available" : "Missing")
+                            InspectorInfoRow(label: "File", value: viewModel.selectedVideoURL?.lastPathComponent ?? "None")
                         }
                     }
                 }
@@ -118,11 +156,116 @@ struct InspectorPanelView: View {
         return "Ready"
     }
 
+    private var currentThemeStatus: String {
+        switch viewModel.appearancePreference {
+        case .auto: return "Auto (system)"
+        case .dark: return "Dark"
+        case .light: return "Light"
+        }
+    }
+
+    private var typographySummary: String {
+        guard let page = selectedPage else { return "Default" }
+        return "\(page.titleFontName) / \(page.subtitleFontName)"
+    }
+
+    private var errorCount: Int {
+        viewModel.validationIssuesForProject.filter { $0.severity == .error }.count
+    }
+
+    private var warningCount: Int {
+        viewModel.validationIssuesForProject.filter { $0.severity == .warning }.count
+    }
+
+    private var exportAccent: Color {
+        errorCount > 0 ? AppTheme.warning : AppTheme.sectionExport
+    }
+
     private func formattedSeconds(_ value: Double) -> String {
         String(format: "%.2fs", max(value, 0))
     }
+}
 
-    private func infoRow(_ label: String, _ value: String) -> some View {
+private struct InspectorSectionCard<Content: View>: View {
+    let title: String
+    let systemImage: String
+    let accent: Color
+    @Binding var isExpanded: Bool
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                VStack(alignment: .leading, spacing: 8) {
+                    content
+                }
+                .padding(.top, 6)
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .frame(width: 14)
+                    Text(title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                }
+                .overlay(alignment: .bottomLeading) {
+                    Rectangle()
+                        .fill(accent.opacity(0.45))
+                        .frame(height: 1)
+                        .offset(y: 4)
+                }
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(AppTheme.panelBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(AppTheme.panelBorder, lineWidth: 1)
+        )
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(accent.opacity(0.85))
+                .frame(width: 3)
+                .padding(.vertical, 8)
+                .padding(.leading, 2)
+        }
+    }
+}
+
+private struct InspectorSubcard<Content: View>: View {
+    let title: String
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased())
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(0.35)
+                .foregroundStyle(AppTheme.mutedText)
+            content
+        }
+        .padding(8)
+        .background(
+            RoundedRectangle(cornerRadius: 8)
+                .fill(AppTheme.panelBackground.opacity(0.72))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(AppTheme.panelBorder, lineWidth: 1)
+        )
+    }
+}
+
+private struct InspectorInfoRow: View {
+    let label: String
+    let value: String
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
                 .font(.caption)
@@ -132,21 +275,27 @@ struct InspectorPanelView: View {
                 .font(.caption.weight(.medium))
                 .foregroundStyle(AppTheme.primaryText)
                 .multilineTextAlignment(.trailing)
-                .lineLimit(2)
+                .lineLimit(1)
+                .truncationMode(.tail)
         }
-        .padding(.top, 2)
     }
+}
 
-    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        content()
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(AppTheme.panelBackground)
-            )
+private struct InspectorBadge: View {
+    let text: String
+    let tint: Color
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(tint.opacity(0.16))
             .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(AppTheme.panelBorder, lineWidth: 1)
+                Capsule()
+                    .stroke(tint.opacity(0.45), lineWidth: 1)
             )
+            .clipShape(Capsule())
     }
 }

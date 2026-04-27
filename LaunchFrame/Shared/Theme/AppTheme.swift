@@ -64,7 +64,7 @@ enum AppTheme {
     static let sectionContent = Color(red: 0.95, green: 0.62, blue: 0.34)       // orange
     static let sectionDesign = Color(red: 0.88, green: 0.50, blue: 0.82)        // pink/purple
     static let sectionPositionSize = Color(red: 0.50, green: 0.78, blue: 0.56)  // green
-    static let sectionExport = Color(red: 0.34, green: 0.78, blue: 0.62)        // emerald
+    static let sectionExport = Color(red: 0.66, green: 0.50, blue: 0.95)        // purple/action
     static let sectionFinalCheck = Color(red: 0.90, green: 0.70, blue: 0.34)    // amber
 
     // Typography accents
@@ -74,6 +74,6 @@ enum AppTheme {
     // Export action accents
     static let exportPageAccent = sectionProject
     static let exportSetAccent = sectionWorkspace
-    static let exportAllAccent = sectionExport
+    static let exportAllAccent = Color(red: 0.58, green: 0.43, blue: 0.88)
     static let exportVideoAccent = Color(red: 0.90, green: 0.46, blue: 0.56) // pink/red
 }
