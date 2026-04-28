@@ -215,8 +215,8 @@ struct PreviewCanvasView: View {
                         (page?.backgroundColor.swiftUIColor ?? .blue),
                         (page?.gradientSecondColor?.swiftUIColor ?? (page?.backgroundColor.swiftUIColor ?? .blue).opacity(0.6))
                     ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    startPoint: page?.gradientDirection.swiftUIStartPoint ?? .topLeading,
+                    endPoint: page?.gradientDirection.swiftUIEndPoint ?? .bottomTrailing
                 )
             } else {
                 page?.backgroundColor.swiftUIColor ?? .blue

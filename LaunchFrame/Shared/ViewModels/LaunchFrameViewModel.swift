@@ -1583,6 +1583,15 @@ final class LaunchFrameViewModel: ObservableObject {
         )
     }
 
+    var gradientDirectionBinding: Binding<GradientDirection> {
+        Binding(
+            get: { self.selectedPage?.gradientDirection ?? .topLeftToBottomRight },
+            set: { value in
+                self.updateSelectedPage { $0.gradientDirection = value }
+            }
+        )
+    }
+
     var imageScaleBinding: Binding<CGFloat> {
         Binding(
             get: { CGFloat(self.selectedPage?.imageScale ?? 1) },

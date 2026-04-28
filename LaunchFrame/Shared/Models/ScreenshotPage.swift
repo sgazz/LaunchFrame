@@ -1,6 +1,85 @@
 import Foundation
 import SwiftUI
 
+enum GradientDirection: String, Codable, CaseIterable, Identifiable {
+    case topToBottom
+    case bottomToTop
+    case leftToRight
+    case rightToLeft
+    case topLeftToBottomRight
+    case topRightToBottomLeft
+    case bottomLeftToTopRight
+    case bottomRightToTopLeft
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .topToBottom: return "Top -> Bottom"
+        case .bottomToTop: return "Bottom -> Top"
+        case .leftToRight: return "Left -> Right"
+        case .rightToLeft: return "Right -> Left"
+        case .topLeftToBottomRight: return "Top Left -> Bottom Right"
+        case .topRightToBottomLeft: return "Top Right -> Bottom Left"
+        case .bottomLeftToTopRight: return "Bottom Left -> Top Right"
+        case .bottomRightToTopLeft: return "Bottom Right -> Top Left"
+        }
+    }
+
+    var swiftUIStartPoint: UnitPoint {
+        switch self {
+        case .topToBottom: return .top
+        case .bottomToTop: return .bottom
+        case .leftToRight: return .leading
+        case .rightToLeft: return .trailing
+        case .topLeftToBottomRight: return .topLeading
+        case .topRightToBottomLeft: return .topTrailing
+        case .bottomLeftToTopRight: return .bottomLeading
+        case .bottomRightToTopLeft: return .bottomTrailing
+        }
+    }
+
+    var swiftUIEndPoint: UnitPoint {
+        switch self {
+        case .topToBottom: return .bottom
+        case .bottomToTop: return .top
+        case .leftToRight: return .trailing
+        case .rightToLeft: return .leading
+        case .topLeftToBottomRight: return .bottomTrailing
+        case .topRightToBottomLeft: return .bottomLeading
+        case .bottomLeftToTopRight: return .topTrailing
+        case .bottomRightToTopLeft: return .topLeading
+        }
+    }
+
+    // CoreAnimation gradient points use top as y = 1 for consistency with current renderer.
+    var coreAnimationStartPoint: CGPoint {
+        switch self {
+        case .topToBottom: return CGPoint(x: 0.5, y: 1.0)
+        case .bottomToTop: return CGPoint(x: 0.5, y: 0.0)
+        case .leftToRight: return CGPoint(x: 0.0, y: 0.5)
+        case .rightToLeft: return CGPoint(x: 1.0, y: 0.5)
+        case .topLeftToBottomRight: return CGPoint(x: 0.0, y: 1.0)
+        case .topRightToBottomLeft: return CGPoint(x: 1.0, y: 1.0)
+        case .bottomLeftToTopRight: return CGPoint(x: 0.0, y: 0.0)
+        case .bottomRightToTopLeft: return CGPoint(x: 1.0, y: 0.0)
+        }
+    }
+
+    var coreAnimationEndPoint: CGPoint {
+        switch self {
+        case .topToBottom: return CGPoint(x: 0.5, y: 0.0)
+        case .bottomToTop: return CGPoint(x: 0.5, y: 1.0)
+        case .leftToRight: return CGPoint(x: 1.0, y: 0.5)
+        case .rightToLeft: return CGPoint(x: 0.0, y: 0.5)
+        case .topLeftToBottomRight: return CGPoint(x: 1.0, y: 0.0)
+        case .topRightToBottomLeft: return CGPoint(x: 0.0, y: 0.0)
+        case .bottomLeftToTopRight: return CGPoint(x: 1.0, y: 1.0)
+        case .bottomRightToTopLeft: return CGPoint(x: 0.0, y: 1.0)
+        }
+    }
+}
+
 enum PageContentMode: String, Codable, CaseIterable, Identifiable {
     case screenshot
     case video
@@ -24,6 +103,7 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
     var backgroundColor: CodableColor
     var gradientSecondColor: CodableColor?
     var useGradientBackground: Bool
+    var gradientDirection: GradientDirection
     var screenshotPNGData: Data?
     var imageScale: Double
     var imageOffsetX: Double
@@ -65,6 +145,7 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         backgroundColor: CodableColor,
         gradientSecondColor: CodableColor?,
         useGradientBackground: Bool,
+        gradientDirection: GradientDirection,
         screenshotPNGData: Data?,
         imageScale: Double,
         imageOffsetX: Double,
@@ -105,6 +186,7 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         self.backgroundColor = backgroundColor
         self.gradientSecondColor = gradientSecondColor
         self.useGradientBackground = useGradientBackground
+        self.gradientDirection = gradientDirection
         self.screenshotPNGData = screenshotPNGData
         self.imageScale = imageScale
         self.imageOffsetX = imageOffsetX
@@ -148,6 +230,7 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
             backgroundColor: CodableColor(color: .blue),
             gradientSecondColor: nil,
             useGradientBackground: false,
+            gradientDirection: .topLeftToBottomRight,
             screenshotPNGData: nil,
             imageScale: 1,
             imageOffsetX: 0,
@@ -191,6 +274,7 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         case backgroundColor
         case gradientSecondColor
         case useGradientBackground
+        case gradientDirection
         case screenshotPNGData
         case imageScale
         case imageOffsetX
@@ -235,6 +319,7 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         backgroundColor = try container.decode(CodableColor.self, forKey: .backgroundColor)
         gradientSecondColor = try container.decodeIfPresent(CodableColor.self, forKey: .gradientSecondColor)
         useGradientBackground = try container.decode(Bool.self, forKey: .useGradientBackground)
+        gradientDirection = try container.decodeIfPresent(GradientDirection.self, forKey: .gradientDirection) ?? .topLeftToBottomRight
         screenshotPNGData = try container.decodeIfPresent(Data.self, forKey: .screenshotPNGData)
         imageScale = try container.decode(Double.self, forKey: .imageScale)
         imageOffsetX = try container.decode(Double.self, forKey: .imageOffsetX)

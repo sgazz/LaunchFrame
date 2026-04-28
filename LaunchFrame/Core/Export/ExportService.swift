@@ -296,8 +296,8 @@ final class ExportService {
                 page.backgroundColor.nsColor.cgColor,
                 (page.gradientSecondColor?.nsColor ?? page.backgroundColor.nsColor.withAlphaComponent(0.6)).cgColor
             ]
-            gradient.startPoint = CGPoint(x: 0, y: 1)
-            gradient.endPoint = CGPoint(x: 1, y: 0)
+            gradient.startPoint = page.gradientDirection.coreAnimationStartPoint
+            gradient.endPoint = page.gradientDirection.coreAnimationEndPoint
             return gradient
         }
 
@@ -455,8 +455,8 @@ private struct ExportCompositionView: View {
                         page.backgroundColor.swiftUIColor,
                         page.gradientSecondColor?.swiftUIColor ?? page.backgroundColor.swiftUIColor.opacity(0.6)
                     ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    startPoint: page.gradientDirection.swiftUIStartPoint,
+                    endPoint: page.gradientDirection.swiftUIEndPoint
                 )
             } else {
                 page.backgroundColor.swiftUIColor

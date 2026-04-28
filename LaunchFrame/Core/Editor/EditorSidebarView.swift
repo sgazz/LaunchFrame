@@ -22,6 +22,7 @@ struct EditorSidebarView: View {
     @State private var showLastExportReportSection = false
     @State private var showExportAllPagesIssueConfirmation = false
     @State private var showExportAllSetsIssueConfirmation = false
+    @State private var showContentAdvancedSection = false
 
     var body: some View {
         ScrollView {
@@ -119,6 +120,10 @@ struct EditorSidebarView: View {
                     iconColor: AppTheme.sectionContent
                 ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+                        Text("Core Content")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.secondaryText)
+
                         Picker("Mode", selection: viewModel.contentModeBinding) {
                             ForEach(PageContentMode.allCases) { mode in
                                 Text(mode == .screenshot ? "Screenshot" : "Video").tag(mode)
@@ -126,64 +131,29 @@ struct EditorSidebarView: View {
                         }
                         .pickerStyle(.segmented)
                         .disabled(!viewModel.hasSelectedPage)
+                        .help(viewModel.hasSelectedPage ? "Choose what you are editing: screenshot image or video clip." : "Select a page in Workspace first.")
+
+                        Text(
+                            viewModel.contentModeBinding.wrappedValue == .screenshot
+                            ? "Screenshot mode: import a static image for the selected page."
+                            : "Video mode: import a video file and set trim range."
+                        )
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
 
                         if viewModel.contentModeBinding.wrappedValue == .screenshot {
                             Button("Import Image") {
                                 viewModel.selectImageFromDisk()
                             }
-                            .help(TooltipStrings.Editor.importImage)
+                            .help(viewModel.hasSelectedPage ? TooltipStrings.Editor.importImage : "Select a page in Workspace first.")
                             .disabled(!viewModel.hasSelectedPage)
                         } else {
                             Button("Import Video") {
                                 viewModel.selectVideoFromDisk()
                             }
                             .disabled(!viewModel.hasSelectedPage)
-
-                            HStack(spacing: 8) {
-                                Button(viewModel.isActiveVideoPlaying ? "Pause" : "Play") {
-                                    viewModel.toggleVideoPlayback()
-                                }
-                                .disabled(!viewModel.hasSelectedVideoFile)
-
-                                Button("Restart") {
-                                    viewModel.restartVideoPlayback()
-                                }
-                                .disabled(!viewModel.hasSelectedVideoFile)
-                            }
-
-                            let durationMax = max(viewModel.totalVideoDuration, 0)
-                            if durationMax > 0 {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text("Trim Start")
-                                        Spacer()
-                                        Text(String(format: "%.2fs", viewModel.videoTrimStartBinding.wrappedValue))
-                                            .font(.caption)
-                                            .foregroundStyle(AppTheme.secondaryText)
-                                    }
-                                    Slider(value: viewModel.videoTrimStartBinding, in: 0...durationMax)
-                                        .disabled(!viewModel.hasSelectedVideoFile)
-                                }
-
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text("Trim End")
-                                        Spacer()
-                                        Text(String(format: "%.2fs", viewModel.videoTrimEndBinding.wrappedValue))
-                                            .font(.caption)
-                                            .foregroundStyle(AppTheme.secondaryText)
-                                    }
-                                    Slider(value: viewModel.videoTrimEndBinding, in: 0...durationMax)
-                                        .disabled(!viewModel.hasSelectedVideoFile)
-                                }
-                            }
-
-                            Text("Duration: \(viewModel.effectiveVideoDurationLabel)")
-                                .font(.caption)
-                                .foregroundStyle(AppTheme.secondaryText)
-
-                            Toggle("Mute audio", isOn: viewModel.videoMuteAudioBinding)
-                                .disabled(!viewModel.hasSelectedVideoFile)
+                            .help(viewModel.hasSelectedPage ? "Import a .mov or .mp4 file for the selected page." : "Select a page in Workspace first.")
                         }
 
                         TextField("Title", text: viewModel.titleTextBinding)
@@ -193,14 +163,88 @@ struct EditorSidebarView: View {
                             .help(TooltipStrings.Editor.subtitleField)
                             .disabled(!viewModel.hasSelectedPage)
 
-                        DisclosureGroup("Localization", isExpanded: $showLocalizationSection) {
-                            localizationSection
-                                .padding(.top, 6)
-                        }
+                        DisclosureGroup("Advanced Content Controls", isExpanded: $showContentAdvancedSection) {
+                            VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+                                if viewModel.contentModeBinding.wrappedValue == .video {
+                                    if viewModel.hasSelectedVideoFile {
+                                        HStack(spacing: 8) {
+                                            Button(viewModel.isActiveVideoPlaying ? "Pause" : "Play") {
+                                                viewModel.toggleVideoPlayback()
+                                            }
+                                            .disabled(!viewModel.hasSelectedVideoFile)
+                                            .help(viewModel.hasSelectedVideoFile ? "Play or pause the imported video preview." : "Import a video first.")
 
-                        DisclosureGroup("Text Presets", isExpanded: $showTextPresetsSection) {
-                            textPresetsSection
-                                .padding(.top, 6)
+                                            Button("Restart") {
+                                                viewModel.restartVideoPlayback()
+                                            }
+                                            .disabled(!viewModel.hasSelectedVideoFile)
+                                            .help(viewModel.hasSelectedVideoFile ? "Restart playback from trim start." : "Import a video first.")
+                                        }
+
+                                        let durationMax = max(viewModel.totalVideoDuration, 0)
+                                        if durationMax > 0 {
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                HStack {
+                                                    Text("Trim Start")
+                                                    Spacer()
+                                                    Text(String(format: "%.2fs", viewModel.videoTrimStartBinding.wrappedValue))
+                                                        .font(.caption)
+                                                        .foregroundStyle(AppTheme.secondaryText)
+                                                }
+                                                Slider(value: viewModel.videoTrimStartBinding, in: 0...durationMax)
+                                                    .disabled(!viewModel.hasSelectedVideoFile)
+                                                    .help(viewModel.hasSelectedVideoFile ? "Set where video preview should begin." : "Import a video first.")
+                                            }
+
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                HStack {
+                                                    Text("Trim End")
+                                                    Spacer()
+                                                    Text(String(format: "%.2fs", viewModel.videoTrimEndBinding.wrappedValue))
+                                                        .font(.caption)
+                                                        .foregroundStyle(AppTheme.secondaryText)
+                                                }
+                                                Slider(value: viewModel.videoTrimEndBinding, in: 0...durationMax)
+                                                    .disabled(!viewModel.hasSelectedVideoFile)
+                                                    .help(viewModel.hasSelectedVideoFile ? "Set where video preview should end." : "Import a video first.")
+                                            }
+                                        }
+
+                                        Text("Duration: \(viewModel.effectiveVideoDurationLabel)")
+                                            .font(.caption)
+                                            .foregroundStyle(AppTheme.secondaryText)
+
+                                        Toggle("Mute audio", isOn: viewModel.videoMuteAudioBinding)
+                                            .disabled(!viewModel.hasSelectedVideoFile)
+                                            .help(viewModel.hasSelectedVideoFile ? "Mute or keep audio in the exported app preview video." : "Import a video first.")
+                                    } else {
+                                        Text("To unlock video controls:\n1) Keep Mode on Video\n2) Click Import Video\n3) Choose a .mov or .mp4 file")
+                                            .font(.caption)
+                                            .foregroundStyle(AppTheme.secondaryText)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .padding(8)
+                                            .background(
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .fill(AppTheme.cardBackgroundElevated.opacity(0.75))
+                                            )
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 8)
+                                                    .stroke(AppTheme.cardBorder, lineWidth: 1)
+                                            )
+                                    }
+                                }
+
+                                DisclosureGroup("Localization", isExpanded: $showLocalizationSection) {
+                                    localizationSection
+                                        .padding(.top, 6)
+                                }
+
+                                DisclosureGroup("Text Presets", isExpanded: $showTextPresetsSection) {
+                                    textPresetsSection
+                                        .padding(.top, 6)
+                                }
+                            }
+                            .padding(.top, 6)
                         }
                     }
                 }
@@ -252,6 +296,10 @@ struct EditorSidebarView: View {
                     iconColor: AppTheme.sectionPositionSize
                 ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+                        Text("Manual Transform")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.secondaryText)
+
                         labeledSlider(
                             label: "Scale",
                             value: viewModel.imageScaleBinding,
@@ -279,18 +327,49 @@ struct EditorSidebarView: View {
                             isDisabled: !viewModel.hasSelectedPage
                         )
 
+                        Text("Quick Fit Actions")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .padding(.top, 2)
+
                         HStack(spacing: 8) {
                             Button("Fit Width") { viewModel.fitImageToWidth() }
                                 .disabled(!viewModel.hasSelectedPage || viewModel.importedImage == nil)
+                                .help("Adjusts scale to match canvas width. Keeps current X/Y offset.")
                             Button("Fit Height") { viewModel.fitImageToHeight() }
                                 .disabled(!viewModel.hasSelectedPage || viewModel.importedImage == nil)
+                                .help("Adjusts scale to match canvas height. Keeps current X/Y offset.")
                         }
 
                         HStack(spacing: 8) {
                             Button("Center") { viewModel.centerImage() }
                                 .disabled(!viewModel.hasSelectedPage || viewModel.importedImage == nil)
+                                .help("Resets X/Y offsets to center while keeping current scale.")
                             Button("Reset") { viewModel.resetImageTransform() }
                                 .disabled(!viewModel.hasSelectedPage || viewModel.importedImage == nil)
+                                .help("Resets both scale and position to defaults.")
+                        }
+
+                        Text("Fit controls update scale; manual sliders fine-tune final position and size.")
+                            .font(.caption2)
+                            .foregroundStyle(AppTheme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        switch imageVisibilityState {
+                        case .none:
+                            EmptyView()
+                        case .inside:
+                            Label("Image is fully inside the visible canvas.", systemImage: "checkmark.circle")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.success)
+                        case .partial:
+                            Label("Image is partially outside the canvas bounds.", systemImage: "exclamationmark.triangle")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.warning)
+                        case .outside:
+                            Label("Image is outside the canvas bounds.", systemImage: "xmark.octagon")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.error)
                         }
                     }
                 }
@@ -316,12 +395,39 @@ struct EditorSidebarView: View {
                         .pickerStyle(.menu)
                         .help(TooltipStrings.Export.profilePicker)
 
+                        elevatedGroup {
+                            HStack(spacing: 8) {
+                                Label(exportPreflightTitle, systemImage: exportPreflightSymbol)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(exportPreflightColor)
+                                Spacer(minLength: 0)
+                                Text("E: \(exportPreflightErrorCount)  W: \(exportPreflightWarningCount)")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(AppTheme.secondaryText)
+                            }
+
+                            Text("Run preflight before bulk export to catch naming, sizing, and content issues.")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            Button("Run Export Preflight") {
+                                viewModel.runValidation()
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(AppTheme.accentSoft)
+                        }
+
                         Button("Export selected page PNG") {
                             viewModel.exportPNG()
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(AppTheme.exportPageAccent)
-                        .help(TooltipStrings.Export.exportPNG)
+                        .help(
+                            viewModel.canExportSelectedPage
+                            ? TooltipStrings.Export.exportPNG
+                            : "Select a page in Workspace before exporting a single PNG."
+                        )
                         .disabled(!viewModel.canExportSelectedPage)
 
                         Button("Export all pages in set") {
@@ -334,7 +440,11 @@ struct EditorSidebarView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(AppTheme.exportSetAccent)
-                        .help(TooltipStrings.Export.exportAllPages)
+                        .help(
+                            viewModel.canExportAllPagesInSet
+                            ? TooltipStrings.Export.exportAllPages
+                            : "The selected set has no pages to export."
+                        )
                         .disabled(!viewModel.canExportAllPagesInSet)
 
                         Button("Export all sets") {
@@ -347,6 +457,11 @@ struct EditorSidebarView: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(AppTheme.exportAllAccent)
+                        .help(
+                            viewModel.canExportAllSets
+                            ? "Export all sets using the selected profile."
+                            : "Create at least one set before exporting all sets."
+                        )
                         .disabled(!viewModel.canExportAllSets)
 
                         if viewModel.contentModeBinding.wrappedValue == .video {
@@ -355,6 +470,11 @@ struct EditorSidebarView: View {
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(AppTheme.exportVideoAccent)
+                            .help(
+                                viewModel.canExportSelectedVideo
+                                ? "Export the selected page as App Preview video."
+                                : "Import a video file in Content section first."
+                            )
                             .disabled(!viewModel.canExportSelectedVideo)
                         }
 
@@ -395,24 +515,21 @@ struct EditorSidebarView: View {
                                         .font(.caption)
                                         .foregroundStyle(AppTheme.success)
                                 } else {
-                                    ForEach(viewModel.validationIssuesForProject.prefix(12)) { issue in
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text("\(severityLabel(issue.severity)) \(issue.message)")
-                                                .font(.caption)
-                                            if let suggestion = issue.suggestedFix, !suggestion.isEmpty {
-                                                Text("Fix: \(suggestion)")
-                                                    .font(.caption2)
-                                                    .foregroundStyle(AppTheme.mutedText)
-                                            }
-                                        }
-                                        .padding(6)
-                                        .background(AppTheme.panelBackground.opacity(0.7))
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 6)
-                                                .stroke(AppTheme.panelBorder, lineWidth: 1)
-                                        )
-                                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                                    }
+                                    validationIssueGroup(
+                                        title: "Fix First (Errors)",
+                                        issues: projectErrorIssues,
+                                        color: AppTheme.error
+                                    )
+                                    validationIssueGroup(
+                                        title: "Then Review (Warnings)",
+                                        issues: projectWarningIssues,
+                                        color: AppTheme.warning
+                                    )
+                                    validationIssueGroup(
+                                        title: "Optional Improvements (Info)",
+                                        issues: projectInfoIssues,
+                                        color: AppTheme.secondaryText
+                                    )
                                 }
                             }
                             .padding(.top, 6)
@@ -679,12 +796,19 @@ struct EditorSidebarView: View {
         VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
             HStack(spacing: 8) {
                 Button("Add") { viewModel.addAppProfile() }
+                    .help("Create a new app profile preset.")
                 Button("Duplicate") { viewModel.duplicateSelectedAppProfile() }
                     .disabled(viewModel.selectedAppProfile == nil)
+                    .help(viewModel.selectedAppProfile == nil ? "Select an app profile first." : "Duplicate the currently selected app profile.")
                 Button("Delete") { viewModel.deleteSelectedAppProfile() }
                     .buttonStyle(.bordered)
                     .tint(AppTheme.error)
                     .disabled(viewModel.availableAppProfiles.count <= 1 || viewModel.selectedAppProfile == nil)
+                    .help(
+                        viewModel.availableAppProfiles.count <= 1
+                        ? "At least one app profile must remain."
+                        : (viewModel.selectedAppProfile == nil ? "Select an app profile first." : "Delete the selected app profile.")
+                    )
             }
 
             TextField("App Name", text: viewModel.selectedAppProfileAppNameBinding)
@@ -736,6 +860,63 @@ struct EditorSidebarView: View {
                 }
             }
         }
+    }
+
+    private enum ImageVisibilityState {
+        case none
+        case inside
+        case partial
+        case outside
+    }
+
+    private var imageVisibilityState: ImageVisibilityState {
+        guard let page = viewModel.selectedPage,
+              let image = viewModel.importedImage else {
+            return .none
+        }
+
+        let canvasSize = page.devicePreset.size
+        guard canvasSize.width > 0, canvasSize.height > 0,
+              image.size.width > 0, image.size.height > 0 else {
+            return .none
+        }
+
+        let imageAspect = image.size.width / image.size.height
+        let canvasAspect = canvasSize.width / canvasSize.height
+
+        let baseSize: CGSize
+        if imageAspect > canvasAspect {
+            let width = canvasSize.width
+            baseSize = CGSize(width: width, height: width / imageAspect)
+        } else {
+            let height = canvasSize.height
+            baseSize = CGSize(width: height * imageAspect, height: height)
+        }
+
+        let scale = max(page.imageScale * page.frameScale, 0.0001)
+        let finalSize = CGSize(width: baseSize.width * scale, height: baseSize.height * scale)
+
+        let imageRect = CGRect(
+            x: (canvasSize.width - finalSize.width) / 2 + page.imageOffsetX,
+            y: (canvasSize.height - finalSize.height) / 2 + page.imageOffsetY,
+            width: finalSize.width,
+            height: finalSize.height
+        )
+        let canvasRect = CGRect(origin: .zero, size: canvasSize)
+        let intersection = imageRect.intersection(canvasRect)
+
+        if intersection.isNull || intersection.width <= 0 || intersection.height <= 0 {
+            return .outside
+        }
+
+        let epsilon: CGFloat = 0.5
+        let fullyInside =
+            imageRect.minX >= canvasRect.minX - epsilon &&
+            imageRect.maxX <= canvasRect.maxX + epsilon &&
+            imageRect.minY >= canvasRect.minY - epsilon &&
+            imageRect.maxY <= canvasRect.maxY + epsilon
+
+        return fullyInside ? .inside : .partial
     }
 
     private var localizationSection: some View {
@@ -835,14 +1016,45 @@ struct EditorSidebarView: View {
 
     private var backgroundSection: some View {
         VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
+            let gradientEnabled = viewModel.gradientBinding.wrappedValue
+
             ColorPicker("Color", selection: viewModel.backgroundColorBinding)
                 .disabled(!viewModel.hasSelectedPage)
+                .help("Base background color. When Gradient is enabled, this is the start color.")
+
             Toggle("Gradient", isOn: viewModel.gradientBinding)
                 .disabled(!viewModel.hasSelectedPage)
-            if viewModel.gradientBinding.wrappedValue {
-                ColorPicker("Gradient second color", selection: viewModel.gradientSecondColorBinding)
-                    .disabled(!viewModel.hasSelectedPage)
+                .help("Blend between base color and a second color.")
+
+            ColorPicker("Gradient second color", selection: viewModel.gradientSecondColorBinding)
+                .disabled(!viewModel.hasSelectedPage || !gradientEnabled)
+                .help(
+                    gradientEnabled
+                    ? "Second color used for the gradient blend."
+                    : "Enable Gradient to edit second color."
+                )
+
+            Picker("Gradient direction", selection: viewModel.gradientDirectionBinding) {
+                ForEach(GradientDirection.allCases) { direction in
+                    Text(direction.displayName).tag(direction)
+                }
             }
+            .pickerStyle(.menu)
+            .disabled(!viewModel.hasSelectedPage || !gradientEnabled)
+            .help(
+                gradientEnabled
+                ? "Control where the second gradient color is positioned."
+                : "Enable Gradient to change direction."
+            )
+
+            Text(
+                gradientEnabled
+                ? "Gradient is active: Color -> Gradient second color (\(viewModel.gradientDirectionBinding.wrappedValue.displayName))."
+                : "Solid background is active. Enable Gradient for two-color blend."
+            )
+            .font(.caption2)
+            .foregroundStyle(AppTheme.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -1062,5 +1274,67 @@ struct EditorSidebarView: View {
         case .warning: return "[Warning]"
         case .info: return "[Info]"
         }
+    }
+
+    private var projectErrorIssues: [ScreenshotValidationIssue] {
+        viewModel.validationIssuesForProject.filter { $0.severity == .error }
+    }
+
+    private var projectWarningIssues: [ScreenshotValidationIssue] {
+        viewModel.validationIssuesForProject.filter { $0.severity == .warning }
+    }
+
+    private var projectInfoIssues: [ScreenshotValidationIssue] {
+        viewModel.validationIssuesForProject.filter { $0.severity == .info }
+    }
+
+    @ViewBuilder
+    private func validationIssueGroup(title: String, issues: [ScreenshotValidationIssue], color: Color) -> some View {
+        if !issues.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("\(title) · \(issues.count)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(color)
+
+                ForEach(issues) { issue in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(severityLabel(issue.severity)) \(issue.message)")
+                            .font(.caption)
+                        if let suggestion = issue.suggestedFix, !suggestion.isEmpty {
+                            Text("Fix: \(suggestion)")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.mutedText)
+                        }
+                    }
+                    .padding(6)
+                    .background(AppTheme.panelBackground.opacity(0.7))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(AppTheme.panelBorder, lineWidth: 1)
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+            }
+        }
+    }
+
+    private var exportPreflightErrorCount: Int {
+        errorCount(in: viewModel.validationIssuesForProject)
+    }
+
+    private var exportPreflightWarningCount: Int {
+        warningCount(in: viewModel.validationIssuesForProject)
+    }
+
+    private var exportPreflightTitle: String {
+        exportPreflightErrorCount > 0 ? "Preflight: Blocking issues" : "Preflight: Ready"
+    }
+
+    private var exportPreflightSymbol: String {
+        exportPreflightErrorCount > 0 ? "xmark.octagon" : "checkmark.shield"
+    }
+
+    private var exportPreflightColor: Color {
+        exportPreflightErrorCount > 0 ? AppTheme.error : AppTheme.success
     }
 }
