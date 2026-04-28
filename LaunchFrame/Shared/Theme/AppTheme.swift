@@ -35,6 +35,15 @@ enum AppTheme {
         dark: NSColor.white.withAlphaComponent(0.10),
         light: NSColor.black.withAlphaComponent(0.10)
     )
+    static let panelHoverBackground = adaptive(
+        dark: NSColor.white.withAlphaComponent(0.05),
+        light: NSColor.black.withAlphaComponent(0.04)
+    )
+
+    // Shared semantic aliases for consistent styling usage
+    static let cardBorder = panelBorder
+    static let cardBackground = panelBackground
+    static let cardBackgroundElevated = panelBackgroundElevated
     static let canvasWorkspaceBackground = adaptive(
         dark: NSColor(calibratedRed: 0.09, green: 0.10, blue: 0.13, alpha: 1),
         light: NSColor(calibratedRed: 0.92, green: 0.94, blue: 0.97, alpha: 1)

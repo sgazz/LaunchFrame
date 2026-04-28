@@ -133,22 +133,22 @@ struct InspectorPanelView: View {
     private var inspectorTitle: some View {
         HStack(spacing: 8) {
             Image(systemName: "sidebar.right")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: UIConstants.iconSizeLarge, weight: .semibold))
                 .foregroundStyle(AppTheme.sectionProject)
             Text("Inspector")
                 .font(.title3.weight(.bold))
                 .foregroundStyle(AppTheme.primaryText)
             Spacer()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, UIConstants.cardPadding)
+        .padding(.vertical, UIConstants.innerCardPadding)
         .background(
             RoundedRectangle(cornerRadius: InspectorStyle.cardCornerRadius)
-                .fill(AppTheme.panelBackgroundElevated)
+                .fill(AppTheme.cardBackgroundElevated)
         )
         .overlay(
             RoundedRectangle(cornerRadius: InspectorStyle.cardCornerRadius)
-                .stroke(AppTheme.panelBorder, lineWidth: 1)
+                .stroke(AppTheme.cardBorder, lineWidth: 1)
         )
     }
 
@@ -201,11 +201,11 @@ struct InspectorPanelView: View {
                 .padding(InspectorStyle.subcardPadding)
                 .background(
                     RoundedRectangle(cornerRadius: InspectorStyle.subcardCornerRadius)
-                        .fill(AppTheme.panelBackgroundElevated)
+                        .fill(AppTheme.cardBackgroundElevated)
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: InspectorStyle.subcardCornerRadius)
-                        .stroke(AppTheme.panelBorder, lineWidth: 1)
+                        .stroke(AppTheme.cardBorder, lineWidth: 1)
                 )
             }
         }
@@ -268,17 +268,17 @@ struct InspectorPanelView: View {
 }
 
 private enum InspectorStyle {
-    static let panelPadding: CGFloat = 12
-    static let cardSpacing: CGFloat = 12
-    static let cardPadding: CGFloat = 12
-    static let cardCornerRadius: CGFloat = 14
+    static let panelPadding: CGFloat = UIConstants.panelCompactPadding
+    static let cardSpacing: CGFloat = UIConstants.panelCompactPadding
+    static let cardPadding: CGFloat = UIConstants.cardPadding
+    static let cardCornerRadius: CGFloat = UIConstants.cardCornerRadius
 
     static let headerSpacing: CGFloat = 8
 
-    static let subcardPadding: CGFloat = 10
-    static let subcardCornerRadius: CGFloat = 12
+    static let subcardPadding: CGFloat = UIConstants.innerCardPadding
+    static let subcardCornerRadius: CGFloat = UIConstants.innerCardCornerRadius
     static let groupSpacing: CGFloat = 8
-    static let cardShadowOpacity: Double = 0.05
+    static let cardShadowOpacity: Double = UIConstants.shadowOpacitySoft
 }
 
 private struct InspectorSectionCard<Content: View>: View {
@@ -323,13 +323,13 @@ private struct InspectorCardContainer<Content: View>: View {
             .padding(InspectorStyle.cardPadding)
         .background(
             RoundedRectangle(cornerRadius: InspectorStyle.cardCornerRadius)
-                .fill(AppTheme.panelBackground)
+                .fill(AppTheme.cardBackground)
         )
         .overlay(
             RoundedRectangle(cornerRadius: InspectorStyle.cardCornerRadius)
-                .stroke(AppTheme.panelBorder, lineWidth: 1)
+                .stroke(AppTheme.cardBorder, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(InspectorStyle.cardShadowOpacity), radius: 10, x: 0, y: 4)
+        .shadow(color: .black.opacity(InspectorStyle.cardShadowOpacity), radius: UIConstants.shadowRadiusMedium, x: 0, y: 4)
     }
 }
 
@@ -342,16 +342,16 @@ private struct InspectorSectionHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(size: UIConstants.iconSizeMedium, weight: .bold))
                 .foregroundStyle(accent)
-                .frame(width: 14)
+                .frame(width: UIConstants.iconSizeLarge)
             Text(title)
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(AppTheme.primaryText)
             Spacer(minLength: 6)
             if let isExpanded {
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: UIConstants.iconSizeSmall, weight: .semibold))
                     .foregroundStyle(AppTheme.secondaryText)
             }
         }
@@ -384,7 +384,7 @@ private struct InspectorSubcard<Content: View>: View {
         )
         .overlay(
             RoundedRectangle(cornerRadius: InspectorStyle.subcardCornerRadius)
-                .stroke(AppTheme.panelBorder, lineWidth: 1)
+                .stroke(AppTheme.cardBorder, lineWidth: 1)
         )
     }
 }

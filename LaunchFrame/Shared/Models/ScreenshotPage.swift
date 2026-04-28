@@ -142,7 +142,7 @@ struct ScreenshotPage: Identifiable, Codable, Hashable {
         ScreenshotPage(
             id: UUID(),
             name: "Screen \(index)",
-            devicePreset: .iphone67Portrait,
+            devicePreset: .iphone69Portrait,
             titleText: UIConstants.defaultTitle,
             subtitleText: UIConstants.defaultSubtitle,
             backgroundColor: CodableColor(color: .blue),

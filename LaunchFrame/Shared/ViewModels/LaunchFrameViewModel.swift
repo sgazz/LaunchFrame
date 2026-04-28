@@ -270,7 +270,7 @@ final class LaunchFrameViewModel: ObservableObject {
     }
 
     var selectedPreset: DevicePreset {
-        selectedPage?.devicePreset ?? .iphone67Portrait
+        selectedPage?.devicePreset ?? .iphone69Portrait
     }
 
     var importedImage: NSImage? {
@@ -982,8 +982,10 @@ final class LaunchFrameViewModel: ObservableObject {
                         warnings.append("Nedostaje screenshot za stranicu '\(page.name)'. Exportovan je placeholder bez slike.")
                     }
                     let resolvedPage = pageResolvedForActiveLanguage(page)
+                    let presetFolder = exportNamingService.presetFolderURL(for: resolvedPage, parentFolderURL: targetFolder)
+                    try FileManager.default.createDirectory(at: presetFolder, withIntermediateDirectories: true)
                     let fileName = exportNamingService.fileName(for: resolvedPage, index: index, profile: selectedExportProfile)
-                    let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: targetFolder)
+                    let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: presetFolder)
                     try exportService.exportPNG(page: resolvedPage, image: image, to: outputURL)
                     reportFiles.append(
                         ExportedFileInfo(
@@ -1051,8 +1053,10 @@ final class LaunchFrameViewModel: ObservableObject {
                             warnings.append("Nedostaje screenshot za set '\(set.name)', stranicu '\(page.name)'. Exportovan je placeholder bez slike.")
                         }
                         let resolvedPage = pageResolvedForActiveLanguage(page)
+                        let presetFolder = exportNamingService.presetFolderURL(for: resolvedPage, parentFolderURL: setFolder)
+                        try FileManager.default.createDirectory(at: presetFolder, withIntermediateDirectories: true)
                         let fileName = exportNamingService.fileName(for: resolvedPage, index: index, profile: selectedExportProfile)
-                        let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: setFolder)
+                        let outputURL = exportNamingService.makeNonOverwritingURL(fileName: fileName, in: presetFolder)
                         try exportService.exportPNG(page: resolvedPage, image: image, to: outputURL)
                         reportFiles.append(
                             ExportedFileInfo(
@@ -1099,6 +1103,21 @@ final class LaunchFrameViewModel: ObservableObject {
 
     func newProject() {
         confirmDiscardOrSaveIfNeeded {
+            guard let projectName = self.promptForNewProjectName() else {
+                self.statusMessage = "Kreiranje projekta je otkazano."
+                return
+            }
+            self.createNewProject(named: projectName, preset: nil, contentMode: nil)
+        }
+    }
+
+    func newProject(named projectName: String, preset: DevicePreset, contentMode: PageContentMode) {
+        confirmDiscardOrSaveIfNeeded {
+            self.createNewProject(named: projectName, preset: preset, contentMode: contentMode)
+        }
+    }
+
+    private func createNewProject(named projectName: String, preset: DevicePreset?, contentMode: PageContentMode?) {
             self.suppressAutosave = true
             self.suppressDirtyTracking = true
             defer {
@@ -1106,12 +1125,38 @@ final class LaunchFrameViewModel: ObservableObject {
                 self.suppressDirtyTracking = false
             }
             self.apply(project: .default)
-            self.currentProjectURL = nil
-            self.hasUnsavedChanges = false
-            self.lastSavedDate = nil
+            self.updateSelectedSet { set in
+                let sanitized = self.sanitizeSetName(projectName)
+                set.name = sanitized
+                set.appName = sanitized
+            }
+            if let preset {
+                self.updateSelectedPage { page in
+                    page.devicePreset = preset
+                }
+            }
+            if let contentMode {
+                self.updateSelectedPage { page in
+                    page.contentMode = contentMode
+                    if contentMode == .screenshot {
+                        page.videoFilePath = nil
+                        page.videoTrimStartSeconds = 0
+                        page.videoTrimEndSeconds = nil
+                    }
+                }
+                self.syncVideoPlayerFromSelectedPage()
+            }
+            let didSaveToDisk = self.promptForInitialSaveLocation(projectName: projectName)
             self.lastModifiedDate = Date()
-            self.statusMessage = "Kreiran je novi projekat."
-        }
+            if didSaveToDisk {
+                self.hasUnsavedChanges = false
+                self.statusMessage = "Kreiran je novi projekat i sačuvan na izabranu lokaciju."
+            } else {
+                self.currentProjectURL = nil
+                self.hasUnsavedChanges = true
+                self.lastSavedDate = nil
+                self.statusMessage = "Kreiran je novi projekat. Još nije sačuvan na disk."
+            }
     }
 
     func openProject() {
@@ -1447,7 +1492,7 @@ final class LaunchFrameViewModel: ObservableObject {
 
     var selectedPresetBinding: Binding<DevicePreset> {
         Binding(
-            get: { self.selectedPage?.devicePreset ?? .iphone67Portrait },
+            get: { self.selectedPage?.devicePreset ?? .iphone69Portrait },
             set: { value in
                 self.updateSelectedPage { $0.devicePreset = value }
             }
@@ -2064,6 +2109,55 @@ final class LaunchFrameViewModel: ObservableObject {
             return true
         } catch {
             statusMessage = "Čuvanje projekta nije uspelo: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    private func promptForNewProjectName() -> String? {
+        let alert = NSAlert()
+        alert.messageText = "Novi projekat"
+        alert.informativeText = "Unesite ime projekta."
+        alert.alertStyle = .informational
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+
+        let input = NSTextField(frame: NSRect(x: 0, y: 0, width: 280, height: 24))
+        input.placeholderString = "Untitled Project"
+        input.stringValue = "Untitled Project"
+        alert.accessoryView = input
+
+        let response = alert.runModal()
+        guard response == .alertFirstButtonReturn else { return nil }
+
+        let trimmed = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled Project" : trimmed
+    }
+
+    private func promptForInitialSaveLocation(projectName: String) -> Bool {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "launchframe") ?? .json]
+        let suggested = sanitizeSetName(projectName)
+            .replacingOccurrences(of: " ", with: "-")
+            .lowercased()
+        panel.nameFieldStringValue = "\(suggested).launchframe"
+        panel.prompt = "Save Project"
+        panel.title = "Choose where to save project"
+
+        guard panel.runModal() == .OK, let rawURL = panel.url else {
+            return false
+        }
+
+        let url = FileAccessHelper.ensureFileExtension(rawURL, requiredExtension: "launchframe")
+        do {
+            try FileAccessHelper.withSecurityScopedAccess(url) {
+                try projectStorageService.save(project: makeProject(), to: url)
+            }
+            currentProjectURL = url
+            addRecentProjectURL(url)
+            lastSavedDate = Date()
+            return true
+        } catch {
+            statusMessage = "Kreiranje projekta je uspelo, ali početno čuvanje nije uspelo: \(error.localizedDescription)"
             return false
         }
     }

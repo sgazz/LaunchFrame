@@ -161,6 +161,9 @@ struct DeviceFrameStyle: Identifiable, Hashable {
         if preset.familyName == "iPad" {
             return style(for: "generic-ipad-dark")
         }
-        return style(for: "generic-iphone-dark")
+        if preset.familyName == "iPhone" {
+            return style(for: "generic-iphone-dark")
+        }
+        return .none
     }
 }

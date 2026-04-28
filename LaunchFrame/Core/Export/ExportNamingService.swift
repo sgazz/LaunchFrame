@@ -19,6 +19,10 @@ final class ExportNamingService {
         }
     }
 
+    func presetFolderURL(for page: ScreenshotPage, parentFolderURL: URL) -> URL {
+        parentFolderURL.appendingPathComponent(page.devicePreset.exportFolderName, isDirectory: true)
+    }
+
     func fileName(for page: ScreenshotPage, index: Int, profile: ExportProfile) -> String {
         let pageIndex = String(format: "%02d", index + 1)
         let pageName = sanitizeName(page.name)

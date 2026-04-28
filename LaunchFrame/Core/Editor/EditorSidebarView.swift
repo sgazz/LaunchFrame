@@ -46,7 +46,7 @@ struct EditorSidebarView: View {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
                         Picker("Device preset", selection: viewModel.selectedPresetBinding) {
                             ForEach(DevicePreset.allCases) { preset in
-                                Text("\(preset.familyName) · \(preset.displayName)")
+                                Text(preset.displayName)
                                     .tag(preset)
                             }
                         }
@@ -55,11 +55,18 @@ struct EditorSidebarView: View {
 
                         Text("Orientation: \(viewModel.selectedPreset.size.width > viewModel.selectedPreset.size.height ? "Landscape" : "Portrait")")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.secondaryText)
 
                         Text(viewModel.selectedPreset.resolutionLabel)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.secondaryText)
+
+                        if !viewModel.selectedPreset.associatedDeviceHints.isEmpty {
+                            Text("Devices: \(viewModel.selectedPreset.associatedDeviceHints.joined(separator: ", "))")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.secondaryText)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
 
                         DisclosureGroup("Device frame", isExpanded: $showDeviceFrameSection) {
                             deviceFrameSection
@@ -152,7 +159,7 @@ struct EditorSidebarView: View {
                                         Spacer()
                                         Text(String(format: "%.2fs", viewModel.videoTrimStartBinding.wrappedValue))
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(AppTheme.secondaryText)
                                     }
                                     Slider(value: viewModel.videoTrimStartBinding, in: 0...durationMax)
                                         .disabled(!viewModel.hasSelectedVideoFile)
@@ -164,7 +171,7 @@ struct EditorSidebarView: View {
                                         Spacer()
                                         Text(String(format: "%.2fs", viewModel.videoTrimEndBinding.wrappedValue))
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(AppTheme.secondaryText)
                                     }
                                     Slider(value: viewModel.videoTrimEndBinding, in: 0...durationMax)
                                         .disabled(!viewModel.hasSelectedVideoFile)
@@ -173,7 +180,7 @@ struct EditorSidebarView: View {
 
                             Text("Duration: \(viewModel.effectiveVideoDurationLabel)")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppTheme.secondaryText)
 
                             Toggle("Mute audio", isOn: viewModel.videoMuteAudioBinding)
                                 .disabled(!viewModel.hasSelectedVideoFile)
@@ -420,7 +427,7 @@ struct EditorSidebarView: View {
                                         .font(.caption)
                                     Text("Output: \(report.outputFolderPath)")
                                         .font(.caption2)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(AppTheme.secondaryText)
                                     Text("Files: \(report.exportedFiles.count)")
                                         .font(.caption.weight(.semibold))
 
@@ -446,7 +453,7 @@ struct EditorSidebarView: View {
                                 } else {
                                     Text("No export report yet.")
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(AppTheme.secondaryText)
                                 }
                             }
                             .padding(.top, 6)
@@ -465,7 +472,6 @@ struct EditorSidebarView: View {
             .padding(UIConstants.panelPadding)
         }
         .background(AppTheme.sidebarBackground)
-        .foregroundStyle(AppTheme.primaryText)
         .tint(AppTheme.accent)
         .frame(width: UIConstants.sidebarWidth)
         .alert("This export has issues. Continue anyway?", isPresented: $showExportAllPagesIssueConfirmation) {
@@ -489,22 +495,22 @@ struct EditorSidebarView: View {
     private var sidebarTitle: some View {
         HStack(spacing: 8) {
             Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: UIConstants.iconSizeLarge, weight: .semibold))
                 .foregroundStyle(AppTheme.accentBlue)
             Text("LaunchFrame")
                 .font(.title3.weight(.bold))
                 .foregroundStyle(AppTheme.primaryText)
             Spacer()
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, UIConstants.cardPadding)
         .padding(.vertical, 10)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(AppTheme.panelBackgroundElevated)
+            RoundedRectangle(cornerRadius: UIConstants.innerCardCornerRadius)
+                .fill(AppTheme.cardBackgroundElevated)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(AppTheme.panelBorder, lineWidth: 1)
+            RoundedRectangle(cornerRadius: UIConstants.innerCardCornerRadius)
+                .stroke(AppTheme.cardBorder, lineWidth: 1)
         )
     }
 
@@ -515,7 +521,7 @@ struct EditorSidebarView: View {
         iconColor: Color,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
             Button {
                 withAnimation(.easeInOut(duration: 0.15)) {
                     isExpanded.wrappedValue.toggle()
@@ -534,14 +540,14 @@ struct EditorSidebarView: View {
                 content()
             }
         }
-        .padding(12)
+        .padding(UIConstants.cardPadding)
         .background(
-            RoundedRectangle(cornerRadius: 14)
-                .fill(AppTheme.panelBackground)
+            RoundedRectangle(cornerRadius: UIConstants.cardCornerRadius)
+                .fill(AppTheme.cardBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 14)
-                .stroke(AppTheme.panelBorder, lineWidth: 1)
+            RoundedRectangle(cornerRadius: UIConstants.cardCornerRadius)
+                .stroke(AppTheme.cardBorder, lineWidth: 1)
         )
     }
 
@@ -553,9 +559,9 @@ struct EditorSidebarView: View {
     ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: UIConstants.iconSizeMedium, weight: .semibold))
                 .foregroundStyle(iconColor)
-                .frame(width: 14)
+                .frame(width: UIConstants.iconSizeLarge)
 
             Text(title)
                 .font(.system(size: 14, weight: .bold))
@@ -564,7 +570,7 @@ struct EditorSidebarView: View {
             Spacer()
 
             Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: UIConstants.iconSizeSmall, weight: .semibold))
                 .foregroundStyle(AppTheme.secondaryText)
         }
         .padding(.vertical, 2)
@@ -577,14 +583,14 @@ struct EditorSidebarView: View {
         VStack(alignment: .leading, spacing: 8) {
             content()
         }
-        .padding(12)
+        .padding(UIConstants.cardPadding)
         .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(AppTheme.panelBackgroundElevated)
+            RoundedRectangle(cornerRadius: UIConstants.innerCardCornerRadius)
+                .fill(AppTheme.cardBackgroundElevated)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(AppTheme.panelBorder, lineWidth: 1)
+            RoundedRectangle(cornerRadius: UIConstants.innerCardCornerRadius)
+                .stroke(AppTheme.cardBorder, lineWidth: 1)
         )
     }
 
@@ -991,7 +997,7 @@ struct EditorSidebarView: View {
             if viewModel.frameEnabledBinding.wrappedValue && viewModel.autoMatchFrameEnabledBinding.wrappedValue {
                 Text("Resolved frame: \(viewModel.effectiveFrameStyle.displayName)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.secondaryText)
             }
 
             labeledSlider(
@@ -1031,7 +1037,7 @@ struct EditorSidebarView: View {
                 Spacer()
                 Text(String(format: format, value.wrappedValue))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.secondaryText)
             }
 
             Slider(value: value, in: range)
