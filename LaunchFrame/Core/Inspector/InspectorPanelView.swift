@@ -12,11 +12,10 @@ struct InspectorPanelView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Inspector")
-                    .font(.headline)
-                    .foregroundStyle(AppTheme.primaryText)
-                    .padding(.bottom, 4)
+            VStack(alignment: .leading, spacing: InspectorStyle.cardSpacing) {
+                inspectorTitle
+
+                projectStatusCard
 
                 InspectorSectionCard(
                     title: "Appearance",
@@ -122,13 +121,35 @@ struct InspectorPanelView: View {
                     }
                 }
             }
-            .padding(12)
+            .padding(InspectorStyle.panelPadding)
         }
         .background(AppTheme.sidebarBackground)
     }
 
     private var selectedPage: ScreenshotPage? {
         viewModel.selectedPage
+    }
+
+    private var inspectorTitle: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sidebar.right")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(AppTheme.sectionProject)
+            Text("Inspector")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(AppTheme.primaryText)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: InspectorStyle.cardCornerRadius)
+                .fill(AppTheme.panelBackgroundElevated)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: InspectorStyle.cardCornerRadius)
+                .stroke(AppTheme.panelBorder, lineWidth: 1)
+        )
     }
 
     private var currentContentModeLabel: String {
@@ -140,6 +161,66 @@ struct InspectorPanelView: View {
         case .none:
             return "None"
         }
+    }
+
+    private var projectStatusCard: some View {
+        InspectorCardContainer {
+            VStack(alignment: .leading, spacing: InspectorStyle.headerSpacing) {
+                InspectorSectionHeader(
+                    title: "Project Status",
+                    systemImage: "externaldrive.fill.badge.checkmark",
+                    accent: AppTheme.sectionProject,
+                    isExpanded: nil
+                )
+
+                VStack(alignment: .leading, spacing: InspectorStyle.groupSpacing) {
+                    InspectorInfoRow(label: "Current", value: currentProjectDisplayName)
+
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("State")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.mutedText)
+                        Spacer(minLength: 8)
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(projectSaveStateColor)
+                                .frame(width: 7, height: 7)
+                            Text(projectSaveStateLabel)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(projectSaveStateColor)
+                        }
+                    }
+
+                    if let lastSaved = viewModel.lastSavedDate {
+                        InspectorInfoRow(
+                            label: "Last saved",
+                            value: lastSaved.formatted(date: .omitted, time: .shortened)
+                        )
+                    }
+                }
+                .padding(InspectorStyle.subcardPadding)
+                .background(
+                    RoundedRectangle(cornerRadius: InspectorStyle.subcardCornerRadius)
+                        .fill(AppTheme.panelBackgroundElevated)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: InspectorStyle.subcardCornerRadius)
+                        .stroke(AppTheme.panelBorder, lineWidth: 1)
+                )
+            }
+        }
+    }
+
+    private var currentProjectDisplayName: String {
+        viewModel.currentProjectURL?.lastPathComponent ?? "Unsaved project"
+    }
+
+    private var projectSaveStateLabel: String {
+        viewModel.hasUnsavedChanges ? "Unsaved changes" : "All changes saved"
+    }
+
+    private var projectSaveStateColor: Color {
+        viewModel.hasUnsavedChanges ? AppTheme.warning : AppTheme.success
     }
 
     private var validationStatusLabel: String {
@@ -186,6 +267,20 @@ struct InspectorPanelView: View {
     }
 }
 
+private enum InspectorStyle {
+    static let panelPadding: CGFloat = 12
+    static let cardSpacing: CGFloat = 12
+    static let cardPadding: CGFloat = 12
+    static let cardCornerRadius: CGFloat = 14
+
+    static let headerSpacing: CGFloat = 8
+
+    static let subcardPadding: CGFloat = 10
+    static let subcardCornerRadius: CGFloat = 12
+    static let groupSpacing: CGFloat = 8
+    static let cardShadowOpacity: Double = 0.05
+}
+
 private struct InspectorSectionCard<Content: View>: View {
     let title: String
     let systemImage: String
@@ -194,45 +289,78 @@ private struct InspectorSectionCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            DisclosureGroup(isExpanded: $isExpanded) {
-                VStack(alignment: .leading, spacing: 8) {
-                    content
+        InspectorCardContainer {
+            VStack(alignment: .leading, spacing: InspectorStyle.headerSpacing) {
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        isExpanded.toggle()
+                    }
+                } label: {
+                    InspectorSectionHeader(
+                        title: title,
+                        systemImage: systemImage,
+                        accent: accent,
+                        isExpanded: isExpanded
+                    )
                 }
-                .padding(.top, 6)
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: systemImage)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(accent)
-                        .frame(width: 14)
-                    Text(title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AppTheme.primaryText)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    Rectangle()
-                        .fill(accent.opacity(0.45))
-                        .frame(height: 1)
-                        .offset(y: 4)
+                .buttonStyle(.plain)
+
+                if isExpanded {
+                    VStack(alignment: .leading, spacing: InspectorStyle.groupSpacing) {
+                        content
+                    }
                 }
             }
         }
-        .padding(10)
+    }
+}
+
+private struct InspectorCardContainer<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        content
+            .padding(InspectorStyle.cardPadding)
         .background(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: InspectorStyle.cardCornerRadius)
                 .fill(AppTheme.panelBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12)
+            RoundedRectangle(cornerRadius: InspectorStyle.cardCornerRadius)
                 .stroke(AppTheme.panelBorder, lineWidth: 1)
         )
-        .overlay(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(accent.opacity(0.85))
-                .frame(width: 3)
-                .padding(.vertical, 8)
-                .padding(.leading, 2)
+        .shadow(color: .black.opacity(InspectorStyle.cardShadowOpacity), radius: 10, x: 0, y: 4)
+    }
+}
+
+private struct InspectorSectionHeader: View {
+    let title: String
+    let systemImage: String
+    let accent: Color
+    let isExpanded: Bool?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(accent)
+                .frame(width: 14)
+            Text(title)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(AppTheme.primaryText)
+            Spacer(minLength: 6)
+            if let isExpanded {
+                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(AppTheme.secondaryText)
+            }
+        }
+        .padding(.vertical, 2)
+        .overlay(alignment: .bottomLeading) {
+            Capsule()
+                .fill(accent.opacity(0.32))
+                .frame(width: 34, height: 2)
+                .offset(y: 4)
         }
     }
 }
@@ -242,20 +370,20 @@ private struct InspectorSubcard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(title.uppercased())
                 .font(.system(size: 11, weight: .semibold))
                 .tracking(0.35)
-                .foregroundStyle(AppTheme.mutedText)
+                .foregroundStyle(AppTheme.secondaryText)
             content
         }
-        .padding(8)
+        .padding(InspectorStyle.subcardPadding)
         .background(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(AppTheme.panelBackground.opacity(0.72))
+            RoundedRectangle(cornerRadius: InspectorStyle.subcardCornerRadius)
+                .fill(AppTheme.panelBackgroundElevated.opacity(0.95))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: InspectorStyle.subcardCornerRadius)
                 .stroke(AppTheme.panelBorder, lineWidth: 1)
         )
     }
@@ -266,16 +394,18 @@ private struct InspectorInfoRow: View {
     let value: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(label)
                 .font(.caption)
-                .foregroundStyle(AppTheme.secondaryText)
-            Spacer(minLength: 8)
+                .foregroundStyle(AppTheme.mutedText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
+            Spacer(minLength: 10)
             Text(value)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(AppTheme.primaryText)
                 .multilineTextAlignment(.trailing)
-                .lineLimit(1)
+                .lineLimit(2)
                 .truncationMode(.tail)
         }
     }

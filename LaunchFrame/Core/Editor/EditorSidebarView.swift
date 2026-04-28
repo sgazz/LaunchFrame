@@ -26,51 +26,23 @@ struct EditorSidebarView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: UIConstants.sectionSpacing) {
-                Text("LaunchFrame")
-                    .font(.title2.bold())
-                    .foregroundStyle(AppTheme.primaryText)
+                sidebarTitle
 
-                VStack(alignment: .leading, spacing: 10) {
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.15)) {
-                            showProjectSection.toggle()
-                        }
-                    } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "folder")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(AppTheme.accentBlue)
-                                .frame(width: 14)
-                            Text("Project")
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(AppTheme.primaryText)
-                            Spacer()
-                            Image(systemName: showProjectSection ? "chevron.down" : "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(AppTheme.secondaryText)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-
-                    if showProjectSection {
-                        projectSectionContent
-                    }
+                modernSidebarSection(
+                    isExpanded: $showProjectSection,
+                    title: "Project",
+                    systemImage: "folder",
+                    iconColor: AppTheme.sectionProject
+                ) {
+                    projectSectionContent
                 }
-                .padding(16)
-                .background(
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(AppTheme.panelBackground)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(AppTheme.panelBorder, lineWidth: 1)
-                )
 
-                sectionCard(content: {
-                    DisclosureGroup(
-                        isExpanded: $showDeviceSection,
-                        content: {
+                modernSidebarSection(
+                    isExpanded: $showDeviceSection,
+                    title: "Device",
+                    systemImage: "iphone.gen3",
+                    iconColor: AppTheme.sectionDevice
+                ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
                         Picker("Device preset", selection: viewModel.selectedPresetBinding) {
                             ForEach(DevicePreset.allCases) { preset in
@@ -94,16 +66,14 @@ struct EditorSidebarView: View {
                                 .padding(.top, 6)
                         }
                     }
-                    .padding(.top, 8)
-                        },
-                        label: { mainSectionHeader("Device", systemImage: "iphone.gen3", accent: AppTheme.sectionDevice) }
-                    )
-                }, accent: AppTheme.sectionDevice)
+                }
 
-                sectionCard(content: {
-                    DisclosureGroup(
-                        isExpanded: $showWorkspaceSection,
-                        content: {
+                modernSidebarSection(
+                    isExpanded: $showWorkspaceSection,
+                    title: "Workspace",
+                    systemImage: "square.grid.2x2",
+                    iconColor: AppTheme.sectionWorkspace
+                ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
                         SetListView(viewModel: viewModel, showContainer: false)
                             .padding(.top, 2)
@@ -133,16 +103,14 @@ struct EditorSidebarView: View {
                                 .padding(.top, 6)
                         }
                     }
-                    .padding(.top, 8)
-                        },
-                        label: { mainSectionHeader("Workspace", systemImage: "square.grid.2x2", accent: AppTheme.sectionWorkspace) }
-                    )
-                }, accent: AppTheme.sectionWorkspace)
+                }
 
-                sectionCard(content: {
-                    DisclosureGroup(
-                        isExpanded: $showContentSection,
-                        content: {
+                modernSidebarSection(
+                    isExpanded: $showContentSection,
+                    title: "Content",
+                    systemImage: "text.alignleft",
+                    iconColor: AppTheme.sectionContent
+                ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
                         Picker("Mode", selection: viewModel.contentModeBinding) {
                             ForEach(PageContentMode.allCases) { mode in
@@ -228,16 +196,14 @@ struct EditorSidebarView: View {
                                 .padding(.top, 6)
                         }
                     }
-                    .padding(.top, 8)
-                        },
-                        label: { mainSectionHeader("Content", systemImage: "text.alignleft", accent: AppTheme.sectionContent) }
-                    )
-                }, accent: AppTheme.sectionContent)
+                }
 
-                sectionCard(content: {
-                    DisclosureGroup(
-                        isExpanded: $showDesignSection,
-                        content: {
+                modernSidebarSection(
+                    isExpanded: $showDesignSection,
+                    title: "Design",
+                    systemImage: "paintpalette",
+                    iconColor: AppTheme.sectionDesign
+                ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
                         DisclosureGroup("Template Style", isExpanded: $showTemplateSection) {
                             templateSection
@@ -258,26 +224,26 @@ struct EditorSidebarView: View {
                             .overlay(AppTheme.panelBorder)
                             .padding(.top, 2)
 
-                        DisclosureGroup(
-                            isExpanded: $showTypographySection,
-                            content: {
-                                typographySection
-                                    .padding(.top, 6)
-                            },
-                            label: { secondarySubsectionHeader("Typography", systemImage: "textformat", accent: AppTheme.sectionDesign) }
-                        )
+                        elevatedGroup {
+                            DisclosureGroup(
+                                isExpanded: $showTypographySection,
+                                content: {
+                                    typographySection
+                                        .padding(.top, 6)
+                                },
+                                label: { secondarySubsectionHeader("Typography", systemImage: "textformat", accent: AppTheme.sectionDesign) }
+                            )
+                        }
                     }
-                    .padding(.top, 8)
                     .tint(AppTheme.sectionDesign)
-                        },
-                        label: { mainSectionHeader("Design", systemImage: "paintpalette", accent: AppTheme.sectionDesign) }
-                    )
-                }, accent: AppTheme.sectionDesign)
+                }
 
-                sectionCard(content: {
-                    DisclosureGroup(
-                        isExpanded: $showPositionSizeSection,
-                        content: {
+                modernSidebarSection(
+                    isExpanded: $showPositionSizeSection,
+                    title: "Position & Size",
+                    systemImage: "arrow.up.left.and.arrow.down.right",
+                    iconColor: AppTheme.sectionPositionSize
+                ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
                         labeledSlider(
                             label: "Scale",
@@ -320,15 +286,14 @@ struct EditorSidebarView: View {
                                 .disabled(!viewModel.hasSelectedPage || viewModel.importedImage == nil)
                         }
                     }
-                        },
-                        label: { mainSectionHeader("Position & Size", systemImage: "arrow.up.left.and.arrow.down.right", accent: AppTheme.sectionPositionSize) }
-                    )
-                }, accent: AppTheme.sectionPositionSize)
+                }
 
-                sectionCard(content: {
-                    DisclosureGroup(
-                        isExpanded: $showExportSection,
-                        content: {
+                modernSidebarSection(
+                    isExpanded: $showExportSection,
+                    title: "Export",
+                    systemImage: "square.and.arrow.up",
+                    iconColor: AppTheme.sectionExport
+                ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
                         Picker(
                             "Export Profile",
@@ -392,15 +357,14 @@ struct EditorSidebarView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .tint(AppTheme.sectionExport)
-                        },
-                        label: { mainSectionHeader("Export", systemImage: "square.and.arrow.up", accent: AppTheme.sectionExport) }
-                    )
-                }, accent: AppTheme.sectionExport)
+                }
 
-                sectionCard(content: {
-                    DisclosureGroup(
-                        isExpanded: $showFinalCheckSection,
-                        content: {
+                modernSidebarSection(
+                    isExpanded: $showFinalCheckSection,
+                    title: "Final Check",
+                    systemImage: "checklist",
+                    iconColor: AppTheme.sectionFinalCheck
+                ) {
                     VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
                         DisclosureGroup("Checklist", isExpanded: $showChecklistSection) {
                             VStack(alignment: .leading, spacing: UIConstants.controlSpacing) {
@@ -489,10 +453,7 @@ struct EditorSidebarView: View {
                         }
                     }
                     .tint(AppTheme.sectionFinalCheck)
-                        },
-                        label: { mainSectionHeader("Final Check", systemImage: "checklist", accent: AppTheme.sectionFinalCheck) }
-                    )
-                }, accent: AppTheme.sectionFinalCheck)
+                }
 
                 if !viewModel.statusMessage.isEmpty {
                     Text(viewModel.statusMessage)
@@ -525,49 +486,106 @@ struct EditorSidebarView: View {
         }
     }
 
-    private func sectionCard<Content: View>(
-        @ViewBuilder content: () -> Content,
-        accent: Color = AppTheme.accent
-    ) -> some View {
-        content()
-            .padding(10)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.panelBackground)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(AppTheme.panelBorder, lineWidth: 1)
-            )
-            .overlay(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(accent.opacity(0.85))
-                    .frame(width: 3)
-                    .padding(.vertical, 8)
-                    .padding(.leading, 2)
-            }
+    private var sidebarTitle: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(AppTheme.accentBlue)
+            Text("LaunchFrame")
+                .font(.title3.weight(.bold))
+                .foregroundStyle(AppTheme.primaryText)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(AppTheme.panelBackgroundElevated)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(AppTheme.panelBorder, lineWidth: 1)
+        )
     }
 
-    private func mainSectionHeader(_ title: String, systemImage: String, accent: Color) -> some View {
+    private func modernSidebarSection<Content: View>(
+        isExpanded: Binding<Bool>,
+        title: String,
+        systemImage: String,
+        iconColor: Color,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.15)) {
+                    isExpanded.wrappedValue.toggle()
+                }
+            } label: {
+                modernSectionHeader(
+                    title,
+                    systemImage: systemImage,
+                    iconColor: iconColor,
+                    isExpanded: isExpanded.wrappedValue
+                )
+            }
+            .buttonStyle(.plain)
+
+            if isExpanded.wrappedValue {
+                content()
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14)
+                .fill(AppTheme.panelBackground)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(AppTheme.panelBorder, lineWidth: 1)
+        )
+    }
+
+    private func modernSectionHeader(
+        _ title: String,
+        systemImage: String,
+        iconColor: Color,
+        isExpanded: Bool
+    ) -> some View {
         HStack(spacing: 8) {
             Image(systemName: systemImage)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(accent)
+                .foregroundStyle(iconColor)
                 .frame(width: 14)
 
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
-                .tracking(0.2)
+                .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(AppTheme.primaryText)
+
+            Spacer()
+
+            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryText)
         }
         .padding(.vertical, 2)
-        .overlay(alignment: .bottomLeading) {
-            Rectangle()
-                .fill(accent.opacity(0.5))
-                .frame(height: 1)
-                .offset(y: 3)
-        }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func elevatedGroup<Content: View>(
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            content()
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 12)
+                .fill(AppTheme.panelBackgroundElevated)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(AppTheme.panelBorder, lineWidth: 1)
+        )
     }
 
     private func secondarySubsectionHeader(_ title: String, systemImage: String, accent: Color) -> some View {
@@ -594,7 +612,7 @@ struct EditorSidebarView: View {
 
     private var projectSectionContent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 8) {
+            elevatedGroup {
                 Text("Project Actions")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppTheme.secondaryText)
@@ -626,58 +644,6 @@ struct EditorSidebarView: View {
                     )
                 }
             }
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.panelBackgroundElevated)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(AppTheme.panelBorder, lineWidth: 1)
-            )
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Project Status")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.secondaryText)
-
-                if let currentURL = viewModel.currentProjectURL {
-                    Text("Current: \(currentURL.lastPathComponent)")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.primaryText)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("Current: Unsaved project")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.primaryText)
-                }
-
-                HStack(spacing: 6) {
-                    Image(systemName: "circle.fill")
-                        .font(.system(size: 7))
-                        .foregroundStyle(viewModel.hasUnsavedChanges ? AppTheme.warning : AppTheme.success)
-                    Text(viewModel.hasUnsavedChanges ? "Unsaved changes" : "All changes saved")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(viewModel.hasUnsavedChanges ? AppTheme.warning : AppTheme.success)
-                }
-
-                if let lastSaved = viewModel.lastSavedDate {
-                    Text("Saved: \(lastSaved.formatted(date: .omitted, time: .shortened))")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.mutedText)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.panelBackgroundElevated)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(AppTheme.panelBorder, lineWidth: 1)
-            )
         }
     }
 

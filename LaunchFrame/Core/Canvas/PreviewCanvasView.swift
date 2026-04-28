@@ -46,12 +46,7 @@ struct PreviewCanvasView: View {
                 let canvasHeight = safeDimension(presetSize.height * scaledPreview)
 
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14)
-                        .fill(AppTheme.canvasWorkspaceBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14)
-                                .stroke(AppTheme.panelBorder, lineWidth: 1)
-                        )
+                    workspaceBackground
                         .padding(10)
 
                     ScrollView([.horizontal, .vertical]) {
@@ -62,7 +57,8 @@ struct PreviewCanvasView: View {
                                 RoundedRectangle(cornerRadius: UIConstants.canvasCornerRadius)
                                     .stroke(AppTheme.panelBorder, lineWidth: 1)
                             )
-                            .shadow(color: .black.opacity(0.18), radius: UIConstants.canvasShadowRadius + 2, y: 6)
+                            .shadow(color: .black.opacity(0.26), radius: UIConstants.canvasShadowRadius + 10, y: 16)
+                            .shadow(color: .white.opacity(0.08), radius: 12, y: -2)
                             .frame(
                                 minWidth: max(proxy.size.width - previewPadding * 2, 1),
                                 minHeight: max(proxy.size.height - previewPadding * 2, 1),
@@ -91,19 +87,38 @@ struct PreviewCanvasView: View {
     }
 
     private var previewToolbar: some View {
-        HStack(spacing: 10) {
-            Picker("Preview size", selection: $previewSizeMode) {
-                ForEach(PreviewSizeMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
+        HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(AppTheme.sectionWorkspace)
+                    Text("Preview")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(AppTheme.primaryText)
                 }
+
+                Picker("Preview size", selection: $previewSizeMode) {
+                    ForEach(PreviewSizeMode.allCases) { mode in
+                        Text(mode.title).tag(mode)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .frame(width: 220)
+                .help(TooltipStrings.Preview.sizePicker)
             }
-            .pickerStyle(.segmented)
-            .frame(width: 220)
-            .help(TooltipStrings.Preview.sizePicker)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(AppTheme.panelBackgroundElevated)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(AppTheme.panelBorder, lineWidth: 1)
+            )
 
-            Divider().frame(height: 20)
-
-            Menu("Quick Actions") {
+            Menu {
                 Button("Apply Random Text Preset") { viewModel.applyRandomTextPresetQuickAction() }
                     .disabled(!viewModel.hasSelectedPage || viewModel.filteredTextPresets.isEmpty)
                 Button("Apply Selected Template") { viewModel.applySelectedTemplateQuickAction() }
@@ -119,31 +134,58 @@ struct PreviewCanvasView: View {
                     .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
                 Button("Reset Image Transform") { viewModel.resetImageTransform() }
                     .disabled(viewModel.selectedPage?.contentMode != .screenshot || viewModel.importedImage == nil)
+            } label: {
+                Label("Quick Actions", systemImage: "sparkles")
+                    .font(.system(size: 12, weight: .semibold))
             }
             .menuStyle(.borderlessButton)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 12)
+                    .fill(AppTheme.panelBackgroundElevated)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(AppTheme.panelBorder, lineWidth: 1)
+            )
             .help("Run fast workflow actions")
 
-            Spacer()
+            Spacer(minLength: 10)
 
-            Button(showInspector ? "Hide Inspector" : "Show Inspector") {
-                showInspector.toggle()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(AppTheme.accentSoft)
-            .help("Toggle the right-side inspector panel")
+            HStack(spacing: 10) {
+                Button(showInspector ? "Hide Inspector" : "Show Inspector") {
+                    showInspector.toggle()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(AppTheme.accentSoft)
+                .help("Toggle the right-side inspector panel")
 
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("\(viewModel.selectedSetName) · \(viewModel.selectedPageName)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.primaryText)
-                Text(viewModel.selectedPreset.resolutionLabel)
-                    .font(.caption2)
-                    .foregroundStyle(AppTheme.secondaryText)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("\(viewModel.selectedSetName) · \(viewModel.selectedPageName)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppTheme.primaryText)
+                    Text(viewModel.selectedPreset.resolutionLabel)
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.secondaryText)
+                }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(AppTheme.panelBackground)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 12)
+        .background(
+            ZStack {
+                AppTheme.panelBackground
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(0.04),
+                        .clear
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+            }
+        )
         .overlay(alignment: .bottom) {
             Rectangle()
                 .fill(AppTheme.panelBorder)
@@ -304,5 +346,67 @@ struct PreviewCanvasView: View {
         default:
             return 0.20
         }
+    }
+
+    private var workspaceBackground: some View {
+        RoundedRectangle(cornerRadius: 16)
+            .fill(
+                LinearGradient(
+                    colors: [
+                        AppTheme.canvasWorkspaceBackground,
+                        AppTheme.appBackground.opacity(0.9)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .overlay(
+                DotPatternOverlay()
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .opacity(0.22)
+            )
+            .overlay(
+                RadialGradient(
+                    colors: [
+                        Color.white.opacity(0.14),
+                        Color.clear
+                    ],
+                    center: .center,
+                    startRadius: 12,
+                    endRadius: 420
+                )
+                .blendMode(.screen)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(AppTheme.panelBorder, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.1), radius: 14, y: 8)
+    }
+}
+
+private struct DotPatternOverlay: View {
+    var body: some View {
+        GeometryReader { geo in
+            Canvas { context, size in
+                let spacing: CGFloat = 18
+                let dotSize: CGFloat = 1.3
+                let color = Color.white.opacity(0.18)
+
+                var x: CGFloat = 0
+                while x <= size.width {
+                    var y: CGFloat = 0
+                    while y <= size.height {
+                        let rect = CGRect(x: x, y: y, width: dotSize, height: dotSize)
+                        context.fill(Path(ellipseIn: rect), with: .color(color))
+                        y += spacing
+                    }
+                    x += spacing
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .allowsHitTesting(false)
     }
 }
